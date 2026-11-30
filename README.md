@@ -73,7 +73,7 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 | `Bot:Token` | да | user-secrets / переменная `Bot__Token` | да (`Bot__Token`) |
 | `Bot:WebhookSecret` | да | user-secrets / переменная `Bot__WebhookSecret` | да (`Bot__WebhookSecret`) |
 | `Bot:PublicUrl` | нет | user-secrets / переменная `Bot__PublicUrl` | да (`Bot__PublicUrl`) |
-| `Bot:Username` | нет | user-secrets / переменная `Bot__Username` | нет |
+| `Bot:Username` | нет | user-secrets / переменная `Bot__Username` | да (`Bot__Username`) |
 | `Bot:MiniAppShortName` | нет | user-secrets / переменная `Bot__MiniAppShortName` | нет |
 | `Bot:SetupOnStartup` | нет | user-secrets / переменная `Bot__SetupOnStartup` | нет |
 | `Bot:ReplyTimeout` | нет | user-secrets / переменная `Bot__ReplyTimeout` | нет |
@@ -123,7 +123,7 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 Этап 1: группы (создание, ссылка-приглашение, вступление, порядок участников, выход, переименование, перевыпуск
 ссылки, исключение владельцем). API — `/api/movienight`, таблицы `movienight_*` (история миграций
 `__ef_migrations_movienight`), миграции применяются при старте. Ссылки-приглашения строятся только при заданном
-`Bot:Username` (иначе `miniAppLink`/`botLink` = `null`, и в Mini App кнопка «Пригласить» скрыта); желательно задать и
+`Bot:Username` (иначе `miniAppLink`/`botLink` = `null`: на экране группы вместо ссылки текст «Ссылка-приглашение недоступна», кнопки «Пригласить», «Скопировать ссылку» и «Поделиться» скрыты, а при старте в журнале предупреждение); желательно задать и
 `Bot:MiniAppShortName` (см. раздел ниже). Уведомления («Петя теперь в группе…») получают только пользователи, открывавшие
 Mini App или писавшие боту.
 

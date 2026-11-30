@@ -19,6 +19,9 @@ public class EnvTemplateTests
 
     private static readonly string[] SecretKeys = ["Bot__Token", "Bot__WebhookSecret"];
 
+    // 010 AC-2: имя бота — не секрет и не значение по умолчанию, а заглушка <…>, которую нужно заменить.
+    private static readonly string[] PlaceholderKeys = ["Bot__Username"];
+
     private static readonly Regex KeyRegex = new("^[A-Za-z_][A-Za-z0-9_]*$");
 
     /// <summary>
@@ -115,7 +118,7 @@ public class EnvTemplateTests
     [Fact]
     public void AC6_TemplateKeys_EqualChecklistKeys()
     {
-        var expected = new HashSet<string>(Defaults.Keys.Concat(SecretKeys));
+        var expected = new HashSet<string>(Defaults.Keys.Concat(SecretKeys).Concat(PlaceholderKeys));
         Assert.Equal(expected.Order(), ReadTemplate().Keys.Order());
     }
 
@@ -136,6 +139,63 @@ public class EnvTemplateTests
             Assert.True(t.TryGetValue(k, out var v), $"Нет ключа {k}.");
             AssertPlaceholder(k, v);
         }
+    }
+
+    [Fact]
+    public void S010_AC2_UsernameValue_IsPlaceholderWithExactText()
+    {
+        var t = ReadTemplate();
+        Assert.True(t.TryGetValue("Bot__Username", out var v), "Нет ключа Bot__Username.");
+        AssertPlaceholder("Bot__Username", v);
+        Assert.Equal("<имя бота без @>", v);
+    }
+
+    [Fact]
+    public void S010_AC2_MiniAppShortName_IsNotTemplateKey_ButReadmeServerColumnIsNo()
+    {
+        Assert.DoesNotContain("Bot__MiniAppShortName", ReadTemplate().Keys);
+        Assert.DoesNotContain("Bot__MiniAppShortName", ReadReadmeServerKeys());
+    }
+
+    [Fact]
+    public void S010_AC2_ReadmeServerColumn_ForUsernameIsYesWithEnvName()
+    {
+        var readme = File.ReadAllText(Path.Combine(GitRepo.Root, "README.md"));
+        var row = readme.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith("| `Bot:Username`", StringComparison.Ordinal));
+        Assert.NotNull(row);
+        Assert.Contains("да (`Bot__Username`)", row);
+        Assert.Contains("Bot__Username", ReadReadmeServerKeys());
+    }
+
+    [Fact]
+    public void S010_AC2_Checklist_HasUsernameExistingServerStepAndMiniAppConditionAndVerification()
+    {
+        var text = File.ReadAllText(Path.Combine(GitRepo.Root, "DEPLOY_CHECKLIST.md"));
+        var lines = text.Split('\n');
+
+        // (а) в «Настройке сервера» Bot__Username обязателен для ссылок-приглашений
+        var s2 = text.IndexOf("## 2. Настройка сервера", StringComparison.Ordinal);
+        var s2end = text.IndexOf("\n## ", s2 + 5, StringComparison.Ordinal);
+        Assert.True(s2 >= 0 && s2end > s2, "Не найден раздел «2. Настройка сервера».");
+        Assert.Contains("Bot__Username", text[s2..s2end]);
+
+        // (б) пункт для уже работающего сервера: ключ в env + перезапуск
+        var existing = lines.Where(l => l.Contains("Bot__Username", StringComparison.Ordinal)
+            && l.Contains("/etc/multibot/multibot.env", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(existing);
+        Assert.Contains("sudo systemctl restart multibot", text);
+
+        // (в) условие основного Mini App
+        Assert.Contains("Configure Mini App", text);
+        Assert.Contains("Bot__MiniAppShortName", text);
+
+        // (г) раздел 4: ссылка startapp на экране группы
+        var s4 = text.IndexOf("## 4. Проверка после запуска", StringComparison.Ordinal);
+        Assert.True(s4 >= 0, "Не найден раздел «4. Проверка после запуска».");
+        var s4end = text.IndexOf("\n## ", s4 + 5, StringComparison.Ordinal);
+        var section4 = s4end > s4 ? text[s4..s4end] : text[s4..];
+        Assert.Contains("startapp=movienight_join_", section4);
+        Assert.Contains("Приглашение в группу", section4);
     }
 
     // Сообщение при падении не содержит значения (AC-5): только имя ключа.

@@ -14,6 +14,11 @@ internal sealed class BotSetupService(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var o = options.Value;
+        if (string.IsNullOrEmpty(o.Username))
+        {
+            logger.LogWarning("Bot:Username is not set: invite links are disabled.");
+        }
+
         if (o.PublicUrl is null || !o.SetupOnStartup)
         {
             return;
