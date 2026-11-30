@@ -242,7 +242,7 @@ internal static class GroupBotRoutes
             return;
         }
 
-        await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Invite(group)));
+        await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Invite(group), GroupBotKeyboards.Invite(group)));
     }
 
     private static async Task LeaveAsync(BotCallbackContext ctx, Guid id, string rest)
@@ -308,7 +308,7 @@ internal static class GroupBotRoutes
         await ctx.AnswerAsync(GroupBotTexts.NewLinkCreated);
         if (group.MiniAppLink is not null && group.BotLink is not null)
         {
-            await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Invite(group)));
+            await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Invite(group), GroupBotKeyboards.Invite(group)));
         }
     }
 

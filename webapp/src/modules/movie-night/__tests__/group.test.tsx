@@ -8,6 +8,8 @@ vi.mock('../../../platform/telegram', async () => ({
   telegram: (await import('../../../platform/__tests__/fakeTelegram')).fakeTelegram,
 }));
 
+// 010 AC-4 (заменяет «Не удалось скопировать ссылку» из 004 AC-25)
+const COPY_FAILED = 'Не удалось скопировать — выделите ссылку и скопируйте вручную';
 const NOT_OWNER = 'Это может сделать только владелец группы.';
 let openSpy: ReturnType<typeof vi.spyOn>;
 const href = window.location.href;
@@ -81,7 +83,7 @@ describe('"Группа" для участника (AC-25)', () => {
     expect(writeText).toHaveBeenCalledWith(LINK);
   });
 
-  it('AC25: clipboard rejection shows "Не удалось скопировать ссылку"', async () => {
+  it('AC25/AC4: clipboard rejection and no execCommand shows the manual-copy hint', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) } });
     mockApi({ 'GET /movienight/groups/g1': group(1) });
     renderAt('/movienight/groups/g1');
@@ -89,11 +91,11 @@ describe('"Группа" для участника (AC-25)', () => {
 
     fireEvent.click(screen.getByText('Скопировать ссылку'));
 
-    await expectText('Не удалось скопировать ссылку');
+    await expectText(COPY_FAILED);
     expect(hasText('Ссылка скопирована')).toBe(false);
   });
 
-  it('AC25: missing navigator.clipboard shows "Не удалось скопировать ссылку"', async () => {
+  it('AC25/AC4: missing navigator.clipboard and no execCommand shows the manual-copy hint', async () => {
     vi.stubGlobal('navigator', {});
     mockApi({ 'GET /movienight/groups/g1': group(1) });
     renderAt('/movienight/groups/g1');
@@ -101,7 +103,7 @@ describe('"Группа" для участника (AC-25)', () => {
 
     fireEvent.click(screen.getByText('Скопировать ссылку'));
 
-    await expectText('Не удалось скопировать ссылку');
+    await expectText(COPY_FAILED);
   });
 
   it('AC25: leave confirmed -> POST leave and navigate to /movienight with replace', async () => {
@@ -135,7 +137,7 @@ describe('"Группа" для участника (AC-25)', () => {
     expect(router.state.location.pathname).toBe('/movienight/groups/g1');
   });
 
-  it('AC25: miniAppLink null -> "Ссылка-приглашение недоступна", no MainButton, no copy button', async () => {
+  it('AC25/AC6: miniAppLink null -> "Ссылка-приглашение недоступна", no MainButton, no copy and share buttons', async () => {
     mockApi({
       'GET /movienight/groups/g1': group(1, { invite: { code: 'AB12cd34EF', miniAppLink: null, botLink: null } }),
     });
@@ -144,6 +146,7 @@ describe('"Группа" для участника (AC-25)', () => {
     await expectText('Ссылка-приглашение недоступна');
     await waitFor(() => expect(tg.mainVisible).toBe(false));
     expect(screen.queryByText('Скопировать ссылку')).toBeNull();
+    expect(screen.queryByText('Поделиться')).toBeNull();
   });
 
   it('AC25: 404 shows "Группа не найдена" and MainButton "К моим группам" navigates home with replace', async () => {

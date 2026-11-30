@@ -71,6 +71,18 @@ Forwarded headers и HTTPS-редирект в приложении не нуж�
   ```bash
   sudo nano /etc/multibot/multibot.env
   ```
+  `Bot__Username` (имя бота без `@`) обязателен для ссылок-приглашений: без него на экране группы нет ссылки, а в журнале
+  при старте предупреждение `Bot:Username is not set`.
+- [ ] Ссылка `startapp`: если `Bot__MiniAppShortName` не задан, в BotFather у бота должно быть включено основное Mini App
+  (Bot Settings → Configure Mini App), иначе ссылка откроет чат с ботом, а не приложение. `Bot__MiniAppShortName` — по
+  желанию, в шаблон не входит.
+- [ ] Уже работающий сервер: добавить `Bot__Username=<имя бота>` в `/etc/multibot/multibot.env`, затем перезапустить:
+  ```bash
+  sudo nano /etc/multibot/multibot.env
+  ```
+  ```bash
+  sudo systemctl restart multibot
+  ```
 - [ ] systemd-юнит `/etc/systemd/system/multibot.service`:
   ```ini
   [Unit]
@@ -273,6 +285,8 @@ Forwarded headers и HTTPS-редирект в приложении не нуж�
 - [ ] Telegram видит webhook. Команду выполнять вручную, токен не сохранять в истории shell:
   `https://api.telegram.org/bot<токен>/getWebhookInfo`. В ответе `url` = `https://bot-test.example.com/bot/webhook`,
   `pending_update_count` близок к 0, `last_error_message` отсутствует.
+- [ ] Ссылка-приглашение: на экране группы видна ссылка `https://t.me/…?startapp=movienight_join_…`, по ней открывается
+  экран «Приглашение в группу».
 - [ ] БД создана: `sudo ls -la /var/lib/multibot` показывает `bot.db`.
 - [ ] Ссылка Mini App в BotFather: `/newapp` (или Bot Settings → Menu Button) → URL `https://bot-test.example.com`.
 - [ ] Пройден [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md) (раздел «Подготовка» на сервере уже выполнен).

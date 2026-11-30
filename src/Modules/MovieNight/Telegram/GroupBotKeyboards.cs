@@ -51,6 +51,19 @@ internal static class GroupBotKeyboards
         return new InlineKeyboardMarkup(rows);
     }
 
+    /// <summary>Вызывается только при ненулевых ссылках.</summary>
+    public static InlineKeyboardMarkup Invite(GroupDetails group)
+    {
+        var link = group.MiniAppLink!;
+        var shareUrl = "https://t.me/share/url?url=" + Uri.EscapeDataString(link)
+            + "&text=" + Uri.EscapeDataString(GroupBotTexts.ShareText(group.Name));
+        return new InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton.WithUrl(GroupBotTexts.ShareButton, shareUrl)],
+            [InlineKeyboardButton.WithCopyText(GroupBotTexts.CopyLinkButton, link)],
+        ]);
+    }
+
     public static InlineKeyboardMarkup Members(GroupDetails group, long viewerId)
     {
         var rows = group.Members

@@ -64,7 +64,7 @@ public class BotOwnerActionsTests
         Assert.False(r.AnswerAlert);
         var invite = r.SendTo(1);
         Assert.Equal(InviteText(Name, NewCode), invite.Message.Text);
-        AssertNoKeyboard(invite.Message);
+        AssertInviteKeyboard(invite.Message, Name, NewCode);   // 010 AC-9: раньше «без клавиатуры» (005 AC-12)
         Assert.Single(r.Sends);
         Assert.Empty(r.SendsTo(2));
     }

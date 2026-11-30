@@ -147,6 +147,9 @@ export const tg = {
     vi.mocked(fakeTelegram.openTelegramLink).mockClear();
     vi.mocked(fakeTelegram.shareUrl).mockClear();
     vi.mocked(fakeTelegram.showConfirm).mockClear();
+    vi.mocked(fakeTelegram.haptic.impact).mockClear();
+    vi.mocked(fakeTelegram.haptic.notification).mockClear();
+    vi.mocked(fakeTelegram.haptic.selection).mockClear();
   },
 };
 

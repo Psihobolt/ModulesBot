@@ -345,7 +345,7 @@ public class BotNavigationTests
     // ---------------- AC-10 ----------------
 
     [Fact]
-    public async Task AC10_MemberPressesInvite_SendsNewMessageWithLinksWithoutKeyboardAndEmptyAnswer()
+    public async Task AC10_MemberPressesInvite_SendsNewMessageWithLinksAndShareCopyKeyboardAndEmptyAnswer()
     {
         var (f, id, code) = await Setup(members: [2]);
         await using var _ = f;
@@ -356,10 +356,46 @@ public class BotNavigationTests
         var msg = r.SendTo(2).Message;
         Assert.Equal(InviteText(Name, code), msg.Text);
         Assert.False(msg.Html);
-        AssertNoKeyboard(msg);
+        AssertInviteKeyboard(msg, Name, code);   // 010 AC-9: раньше «без клавиатуры» (005 AC-10)
         Assert.Null(r.AnswerText);
         Assert.False(r.AnswerAlert);
         Assert.Single(r.Sends);
+    }
+
+    [Theory]
+    [InlineData("A&B?C=1")]
+    [InlineData("Мы с  Петей #1 «кино»")]
+    [InlineData("100% +плюс/слэш")]
+    public async Task S010_AC9_GroupNameWithSpecialChars_ShareUrlIsEscapedByFormula(string groupName)
+    {
+        await using var f = await NewAsync();
+        var (id, code) = await f.GroupWithAsync(groupName, 1, [2]);
+        f.Sender.Clear();
+
+        var r = await f.Click(2, $"movienight:invite:{id}");
+
+        var msg = r.SendTo(2).Message;
+        Assert.Equal(InviteText(groupName, code), msg.Text);
+        AssertInviteKeyboard(msg, groupName, code);
+        var url = ((InlineKeyboardMarkup)msg.ReplyMarkup!).InlineKeyboard.First().First().Url!;
+        Assert.DoesNotContain(" ", url);
+        Assert.DoesNotContain("«", url);
+        Assert.Equal(1, url.Count(c => c == '?'));
+        Assert.Equal(1, url.Count(c => c == '&')); // только разделитель url/text: «&» из названия кодируется
+    }
+
+    [Fact]
+    public async Task S010_AC9_Invite_DoesNotAddNewCallbackData_ButCopyAndUrlButtonsHaveNone()
+    {
+        var (f, id, code) = await Setup(members: [2]);
+        await using var _ = f;
+
+        var r = await f.Click(2, $"movienight:invite:{id}");
+
+        var buttons = ((InlineKeyboardMarkup)r.SendTo(2).Message.ReplyMarkup!).InlineKeyboard.SelectMany(x => x).ToArray();
+        Assert.Equal(2, buttons.Length);
+        Assert.All(buttons, b => Assert.Null(b.CallbackData));
+        Assert.Contains(code, buttons[1].CopyText!.Text);
     }
 
     [Fact]

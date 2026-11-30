@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../../platform/api';
 import { useMainButton } from '../../../platform/buttons';
+import { copyText } from '../../../platform/clipboard';
 import { LoadErrorScreen, LoadingScreen } from '../../../platform/screens';
 import { telegram } from '../../../platform/telegram';
 import { movieNightApi, type GroupDto, type MemberDto } from '../api';
@@ -23,13 +24,14 @@ function GroupView(props: {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const link = group.invite.miniAppLink;
+  const shareText = `Присоединяйся к группе «${group.name}» в Киновечере`;
 
   useMainButton(
     link === null
       ? null
       : {
           text: 'Пригласить',
-          onClick: () => telegram.shareUrl(link, `Присоединяйся к группе «${group.name}» в Киновечере`),
+          onClick: () => telegram.shareUrl(link, shareText),
         },
   );
 
@@ -62,13 +64,17 @@ function GroupView(props: {
 
   const copy = async (): Promise<void> => {
     if (link === null) return;
-    try {
-      if (typeof navigator === 'undefined' || !navigator.clipboard) throw new Error('no clipboard');
-      await navigator.clipboard.writeText(link);
+    if (await copyText(link)) {
       setMessage('Ссылка скопирована');
-    } catch {
-      setMessage('Не удалось скопировать ссылку');
+      telegram.haptic.notification('success');
+    } else {
+      setMessage('Не удалось скопировать — выделите ссылку и скопируйте вручную');
     }
+  };
+
+  const share = (): void => {
+    if (link === null) return;
+    telegram.shareUrl(link, shareText);
   };
 
   const leave = async (): Promise<void> => {
@@ -125,14 +131,22 @@ function GroupView(props: {
         </ul>
         <p className="screen__text">Порядок — по времени вступления</p>
       </section>
+      {link !== null && (
+        <section className="mn-section">
+          <h2 className="mn-section__title">Ссылка-приглашение</h2>
+          <p className="mn-invite__link">{link}</p>
+          <div className="mn-actions">
+            <button type="button" className="mn-btn" disabled={busy} onClick={() => void copy()}>
+              Скопировать ссылку
+            </button>
+            <button type="button" className="mn-btn" disabled={busy} onClick={share}>
+              Поделиться
+            </button>
+          </div>
+        </section>
+      )}
       <section className="mn-actions">
-        {link === null ? (
-          <p className="screen__text">Ссылка-приглашение недоступна</p>
-        ) : (
-          <button type="button" className="mn-btn" onClick={() => void copy()}>
-            Скопировать ссылку
-          </button>
-        )}
+        {link === null && <p className="screen__text">Ссылка-приглашение недоступна</p>}
         {group.isOwner && (
           <>
             <button

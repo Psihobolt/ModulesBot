@@ -38,6 +38,10 @@ internal static class GroupBotTexts
     public const string JoinButton = "Вступить";
     public const string NotNowButton = "Не сейчас";
     public const string OpenGroupButton = "Открыть группу";
+    public const string ShareButton = "Поделиться";
+    public const string CopyLinkButton = "Скопировать ссылку";
+
+    public static string ShareText(string groupName) => $"Присоединяйся к группе «{groupName}» в Киновечере";
 
     public static string AskRename(string name) =>
         $"Новое название для группы «{name}»? Отправьте одним сообщением (до 64 символов).";

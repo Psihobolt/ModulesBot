@@ -94,6 +94,36 @@ public static class BotDriver
 
     public static string BotLink(string code) => $"https://t.me/MovieNightBot?start=movienight_join_{code}";
 
+    public static string ShareText(string name) => $"Присоединяйся к группе «{name}» в Киновечере";
+
+    /// <summary>010 AC-9: формула url-кнопки «Поделиться» (U = Uri.EscapeDataString).</summary>
+    public static string ShareUrl(string name, string code) =>
+        $"https://t.me/share/url?url={Uri.EscapeDataString(MiniLink(code))}&text={Uri.EscapeDataString(ShareText(name))}";
+
+    /// <summary>010 AC-9: клавиатура приглашения — две строки по одной кнопке; проверяет форму кнопок.</summary>
+    public static void AssertInviteKeyboard(OutgoingMessage message, string name, string code)
+    {
+        var markup = Assert.IsType<InlineKeyboardMarkup>(message.ReplyMarkup);
+        var rows = markup.InlineKeyboard.Select(r => r.ToArray()).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.All(rows, r => Assert.Single(r));
+
+        var share = rows[0][0];
+        Assert.Equal("Поделиться", share.Text);
+        Assert.Equal(ShareUrl(name, code), share.Url);
+        Assert.Null(share.CallbackData);
+        Assert.Null(share.CopyText);
+        Assert.Null(share.WebApp);
+
+        var copy = rows[1][0];
+        Assert.Equal("Скопировать ссылку", copy.Text);
+        Assert.NotNull(copy.CopyText);
+        Assert.Equal(MiniLink(code), copy.CopyText.Text);
+        Assert.Null(copy.CallbackData);
+        Assert.Null(copy.Url);
+        Assert.Null(copy.WebApp);
+    }
+
     public static string InviteText(string name, string code) =>
         $"Присоединяйся к группе «{name}» в Киновечере!\nОткрыть приложение: {MiniLink(code)}\nЧерез бота: {BotLink(code)}";
 
