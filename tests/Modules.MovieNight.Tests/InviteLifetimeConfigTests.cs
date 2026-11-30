@@ -1,4 +1,5 @@
 using System.Net;
+using Bot.Platform.Tests.Helpers;
 using Modules.MovieNight.Tests.Helpers;
 
 namespace Modules.MovieNight.Tests;
@@ -31,14 +32,11 @@ public class InviteLifetimeConfigTests
     [InlineData("2.00:00:00")]
     [InlineData("00:00:00")]
     [InlineData("-00:10:00")]
-    public async Task AC11_OutOfRangeOrNotWholeMinutes_HostDoesNotStartWithExactMessage(string value)
+    public void AC11_OutOfRangeOrNotWholeMinutes_HostDoesNotStartWithExactMessage(string value)
     {
-        await using var f = new MovieNightFactory { InviteLifetime = value };
+        var ex = StartupFailure.Capture(() => new MovieNightFactory { InviteLifetime = value });
 
-        var ex = Assert.ThrowsAny<Exception>(() => f.CreateClient());
-
-        Assert.Contains(Message, Flatten(ex));
-        await Task.CompletedTask;
+        Assert.True(Flatten(ex).Contains(Message, StringComparison.Ordinal), ex.ToString());
     }
 
     [Theory]
