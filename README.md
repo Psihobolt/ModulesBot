@@ -77,6 +77,7 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 | `Bot:MiniAppShortName` | нет | user-secrets / переменная `Bot__MiniAppShortName` | нет |
 | `Bot:SetupOnStartup` | нет | user-secrets / переменная `Bot__SetupOnStartup` | нет |
 | `Bot:ReplyTimeout` | нет | user-secrets / переменная `Bot__ReplyTimeout` | нет |
+| `MovieNight:InviteLifetime` | нет | user-secrets / переменная `MovieNight__InviteLifetime` | нет |
 | `WebApp:DistPath` | нет | переменная `WebApp__DistPath` (по умолчанию `webapp/dist`) | да (`WebApp__DistPath`) |
 | `ConnectionStrings:Default` | нет | переменная `ConnectionStrings__Default` (по умолчанию `data/bot.db`) | да (`ConnectionStrings__Default`) |
 | `CONTEXT7_API_KEY` | да | переменная окружения или `.claude/settings.local.json` (`env.CONTEXT7_API_KEY`); только для разработки агентами | нет |
@@ -120,11 +121,15 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 5. Проверка: после первого PR в Rulesets → Insights видно, что прямой push в `main` отклонён.
 
 ## Модуль MovieNight (`src/Modules/MovieNight`)
-Этап 1: группы (создание, ссылка-приглашение, вступление, порядок участников, выход, переименование, перевыпуск
-ссылки, исключение владельцем). API — `/api/movienight`, таблицы `movienight_*` (история миграций
-`__ef_migrations_movienight`), миграции применяются при старте. Ссылки-приглашения строятся только при заданном
-`Bot:Username` (иначе `miniAppLink`/`botLink` = `null`: на экране группы вместо ссылки текст «Ссылка-приглашение недоступна», кнопки «Пригласить», «Скопировать ссылку» и «Поделиться» скрыты, а при старте в журнале предупреждение); желательно задать и
-`Bot:MiniAppShortName` (см. раздел ниже). Уведомления («Петя теперь в группе…») получают только пользователи, открывавшие
+Этап 1: группы (создание, ссылка-приглашение, вступление, порядок участников, выход, переименование, исключение
+владельцем). Ссылки-приглашения временные (`MovieNight:InviteLifetime`, по умолчанию 10 минут): каждое нажатие
+«Пригласить» создаёт новую ссылку, на экране группы ссылка не хранится; по истёкшей ссылке вступить нельзя, а её
+создателю бот пишет об этом (один раз на ссылку). Исключённый участник вернуться по обычной ссылке не может — только по
+ссылке, которую владелец группы создал после исключения. API — `/api/movienight`, таблицы `movienight_*` (история
+миграций `__ef_migrations_movienight`), миграции применяются при старте; старые бессрочные ссылки после миграции
+считаются истёкшими. Ссылки-приглашения строятся только при заданном `Bot:Username` (иначе в `GroupDto.invites.enabled =
+false`: на экране группы вместо кнопок текст «Ссылка-приглашение недоступна», а при старте в журнале предупреждение);
+желательно задать и `Bot:MiniAppShortName` (см. раздел ниже). Уведомления («Петя теперь в группе…») получают только пользователи, открывавшие
 Mini App или писавшие боту.
 
 ## Ссылки на бота и Mini App (`Bot:Username`, `Bot:MiniAppShortName`)
@@ -134,6 +139,8 @@ Mini App или писавшие боту.
   `/myapps`). Ссылка тогда `https://t.me/<бот>/<short name>?startapp=...`. Если не задан, ссылка ведёт на основное
   Mini App бота (BotFather → бот → Bot Settings → Configure Mini App / «Main Mini App»): `https://t.me/<бот>?startapp=...`.
 - `Bot:ReplyTimeout` — срок ожидания текстового ответа пользователя (по умолчанию `00:10:00`, допустимо от 1 минуты до суток).
+- `MovieNight:InviteLifetime` — срок действия ссылки-приглашения в группу MovieNight (по умолчанию `00:10:00`; целое число
+  минут от `00:01:00` до `1.00:00:00`, иначе Host не стартует).
 ```
 dotnet user-secrets set "Bot:Username" "<имя_бота>" --project src/Bot.Host
 dotnet user-secrets set "Bot:MiniAppShortName" "<short_name>" --project src/Bot.Host

@@ -18,7 +18,7 @@ public class ModuleStartupTests
         foreach (var table in new[]
                  {
                      "movienight_groups", "movienight_group_members", "movienight_revoked_invite_codes",
-                     "__ef_migrations_movienight",
+                     "movienight_invites", "movienight_group_bans", "__ef_migrations_movienight",
                  })
         {
             Assert.Equal(1, factory.Scalar($"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '{table}'"));
@@ -36,8 +36,16 @@ public class ModuleStartupTests
 
         var ddl = factory.ScalarString("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'movienight_group_members'");
         Assert.Contains("AUTOINCREMENT", ddl, StringComparison.OrdinalIgnoreCase);
+        // 011: у группы больше нет кода; ссылки — в movienight_invites (PK Code, индекс GroupId), баны — PK (GroupId, UserId).
+        Assert.Equal(0, factory.Scalar("SELECT COUNT(*) FROM pragma_table_info('movienight_groups') WHERE name = 'InviteCode'"));
+        Assert.Equal(0, factory.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND sql LIKE '%InviteCode%'"));
+        var invitesDdl = factory.ScalarString("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'movienight_invites'");
+        Assert.Contains("PRIMARY KEY", invitesDdl, StringComparison.OrdinalIgnoreCase);
         Assert.True(factory.Scalar(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'movienight_groups' AND sql LIKE '%UNIQUE%' AND sql LIKE '%InviteCode%'") >= 1);
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'movienight_invites' AND sql LIKE '%GroupId%'") >= 1);
+        var bansDdl = factory.ScalarString("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'movienight_group_bans'");
+        Assert.Contains("PRIMARY KEY", bansDdl, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, factory.Scalar("SELECT COUNT(*) FROM pragma_table_info('movienight_group_bans') WHERE pk > 0"));
         Assert.True(factory.Scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'movienight_group_members' AND sql LIKE '%UNIQUE%' AND sql LIKE '%GroupId%' AND sql LIKE '%UserId%'") >= 1);
     }

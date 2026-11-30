@@ -15,6 +15,14 @@ public sealed class MovieNightModule : IBotModule
     public void AddServices(IServiceCollection services, IConfiguration config)
     {
         services.AddModuleDbContext<MovieNightDbContext>(config, Name);
+        services.AddOptions<MovieNightOptions>()
+            .Bind(config.GetSection(MovieNightOptions.SectionName))
+            .Validate(
+                o => o.InviteLifetime >= TimeSpan.FromMinutes(1)
+                    && o.InviteLifetime <= TimeSpan.FromDays(1)
+                    && o.InviteLifetime.Ticks % TimeSpan.TicksPerMinute == 0,
+                "Configuration key 'MovieNight:InviteLifetime' must be whole minutes between 00:01:00 and 1.00:00:00.")
+            .ValidateOnStart();
         services.AddScoped<IGroupService, EfGroupService>();
         services.AddSingleton<IInviteCodeGenerator, InviteCodeGenerator>();
     }

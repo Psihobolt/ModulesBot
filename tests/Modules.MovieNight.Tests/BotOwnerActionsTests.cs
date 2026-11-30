@@ -10,7 +10,6 @@ public class BotOwnerActionsTests
 {
     private const string Name = "Мы с Петей";
     private const string OldCode = "OLDcode123";
-    private const string NewCode = "NEWcode123";
 
     private static async Task<(MovieNightFactory F, string Id)> Setup(long[]? members = null, string? username = "MovieNightBot")
     {
@@ -30,104 +29,74 @@ public class BotOwnerActionsTests
         Assert.Equal(expected, actual);
     }
 
-    // ---------------- AC-12 ----------------
+    // ---------------- AC-12 (005) заменён 011 AC-20: «Новая ссылка» убрана, колбэки обрабатываются как устаревшие ----------------
 
-    [Fact]
-    public async Task AC12_OwnerPressesNewLink_EditsConfirmAndCodeStaysSame()
+    [Theory]
+    [InlineData("newlink")]
+    [InlineData("newlinkok")]
+    public async Task AC12_Obsolete_OwnerPressesOldNewLinkButton_AlertObsoleteAndCardEditedNothingCreatedOrRevoked(string action)
     {
         var (f, id) = await Setup([2]);
         await using var _ = f;
+        var invitesBefore = f.Scalar("SELECT COUNT(*) FROM movienight_invites");
 
-        var r = await f.Click(1, $"movienight:newlink:{id}", messageId: 12);
+        var r = await f.Click(1, $"movienight:{action}:{id}", messageId: 12);
 
+        Assert.Equal(NewLinkObsoleteText, r.AnswerText);
+        Assert.True(r.AnswerAlert);
         Assert.Empty(r.Sends);
         Assert.Equal(12, r.Edit.MessageId);
-        Assert.Equal("Старая ссылка перестанет работать. Создать новую?", r.Edit.Message.Text);
-        Assert.Equal([[$"Да, новая ссылка|movienight:newlinkok:{id}"], [$"Отмена|movienight:g:{id}"]], Rows(r.Edit.Message));
-        Assert.Equal(OldCode, f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-    }
-
-    [Fact]
-    public async Task AC12_OwnerConfirmsNewLink_CardEditedAnswerAndNewInviteMessageWithNewLinks()
-    {
-        var (f, id) = await Setup([2]);
-        await using var _ = f;
-        f.Codes.Enqueue(NewCode);
-
-        var r = await f.Click(1, $"movienight:newlinkok:{id}", messageId: 12);
-
-        Assert.Equal(NewCode, f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-        Assert.Equal(12, r.Edit.MessageId);
         Assert.Equal($"Группа «{Name}»\nУчастники (по порядку вступления):\n1. Аня (вы) — владелец\n2. Петя", r.Edit.Message.Text);
-        Assert.Contains($"Участники|movienight:members:{id}", Buttons(r.Edit.Message));
-        Assert.Equal("Создана новая ссылка", r.AnswerText);
-        Assert.False(r.AnswerAlert);
-        var invite = r.SendTo(1);
-        Assert.Equal(InviteText(Name, NewCode), invite.Message.Text);
-        AssertInviteKeyboard(invite.Message, Name, NewCode);   // 010 AC-9: раньше «без клавиатуры» (005 AC-12)
-        Assert.Single(r.Sends);
-        Assert.Empty(r.SendsTo(2));
+        Assert.DoesNotContain(Buttons(r.Edit.Message), b => b.StartsWith("Новая ссылка", StringComparison.Ordinal));
+        Assert.Equal(invitesBefore, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
+        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
+        Assert.Equal(1, f.Scalar($"SELECT COUNT(*) FROM movienight_invites WHERE Code = '{OldCode}'"));
     }
 
-    [Fact]
-    public async Task AC12_AfterNewLink_OldCodeInStartIsInvalidAndNewCodeWorks()
+    [Theory]
+    [InlineData("newlink")]
+    [InlineData("newlinkok")]
+    public async Task AC12_Obsolete_NonOwnerMember_GetsObsoleteAlertNotNotOwner(string action)
     {
         var (f, id) = await Setup([2]);
         await using var _ = f;
-        f.Codes.Enqueue(NewCode);
-        await f.Click(1, $"movienight:newlinkok:{id}");
-        f.Sender.Clear();
 
-        var old = await f.Start(4, "movienight_join_" + OldCode);
-        var fresh = await f.Start(4, "movienight_join_" + NewCode);
+        var r = await f.Click(2, $"movienight:{action}:{id}");
 
-        Assert.Equal(InviteInvalid, old.SendTo(4).Message.Text);
-        AssertNoKeyboard(old.SendTo(4).Message);
-        Assert.StartsWith($"Приглашение в группу «{Name}»", fresh.SendTo(4).Message.Text);
+        Assert.Equal(NewLinkObsoleteText, r.AnswerText);
+        Assert.StartsWith($"Группа «{Name}»", r.Edit.Message.Text);
+        Assert.Empty(r.Sends);
+    }
+
+    [Theory]
+    [InlineData("newlink")]
+    [InlineData("newlinkok")]
+    public async Task AC12_Obsolete_NonMember_GetsNotMemberAlertAndNothingCreated(string action)
+    {
+        var (f, id) = await Setup([2]);
+        await using var _ = f;
+        var invitesBefore = f.Scalar("SELECT COUNT(*) FROM movienight_invites");
+
+        var r = await f.Click(4, $"movienight:{action}:{id}");
+
+        Assert.Equal(NotInGroup, r.AnswerText);
+        Assert.True(r.AnswerAlert);
+        Assert.Empty(r.Sends);
+        Assert.Equal(invitesBefore, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
     }
 
     [Fact]
-    public async Task AC12_UsernameNotSet_NewLinkStillIssuedCardAnswerAndNoInviteMessage()
+    public async Task AC12_UsernameNotSet_ObsoleteNewLinkStillAnswersObsoleteAndCreatesNothing()
     {
         var (f, id) = await Setup(username: null);
         await using var _ = f;
-        f.Codes.Enqueue(NewCode);
 
         var r = await f.Click(1, $"movienight:newlinkok:{id}");
 
-        Assert.Equal(NewCode, f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-        Assert.Equal("Создана новая ссылка", r.AnswerText);
+        Assert.Equal(NewLinkObsoleteText, r.AnswerText);
         Assert.Contains("Группа «" + Name + "»", r.Edit.Message.Text);
         Assert.Empty(r.Sends);
-    }
-
-    [Fact]
-    public async Task AC12_NonOwnerAndNonMember_GetNotOwnerAndNotMemberAndCodeNotChanged()
-    {
-        var (f, id) = await Setup([2]);
-        await using var _ = f;
-
-        var member = await f.Click(2, $"movienight:newlinkok:{id}");
-        var stranger = await f.Click(4, $"movienight:newlinkok:{id}");
-
-        Assert.Equal(NotOwner, member.AnswerText);
-        Assert.Equal(NotInGroup, stranger.AnswerText);
-        Assert.Equal(OldCode, f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-        Assert.Empty(member.Sends.Concat(stranger.Sends));
-    }
-
-    [Fact]
-    public async Task AC12_DoubleNewLinkOk_BothSucceedAndOnlyLastCodeIsValid()
-    {
-        var (f, id) = await Setup([2]);
-        await using var _ = f;
-        f.Codes.Enqueue("NEWcode001", "NEWcode002");
-
-        await f.Click(1, $"movienight:newlinkok:{id}");
-        await f.Click(1, $"movienight:newlinkok:{id}");
-
-        Assert.Equal("NEWcode002", f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-        Assert.Equal(2, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
+        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
     }
 
     // ---------------- AC-13 ----------------
@@ -192,7 +161,7 @@ public class BotOwnerActionsTests
         Assert.Equal([[$"Исключить Вася|movienight:kick:{id}:{Seq(f, 3)}"], [$"« К группе|movienight:g:{id}"]], Rows(r.Edit.Message));
         Assert.Equal("Петя исключён(а) из группы", r.AnswerText);
         Assert.False(r.AnswerAlert);
-        Assert.Equal([$"Вас исключили из группы «{Name}»."], f.Sender.TextsTo(2));
+        Assert.Equal([RemovedText(Name)], f.Sender.TextsTo(2));
         Assert.Equal([$"Петя больше не в группе «{Name}»."], f.Sender.TextsTo(3));
         Assert.Empty(f.Sender.TextsTo(1));
     }
@@ -215,7 +184,7 @@ public class BotOwnerActionsTests
     {
         var (f, id) = await Setup([2, 3]);
         await using var _ = f;
-        var code = (await f.GetGroupAsync(1, id)).GetProperty("invite").GetProperty("code").GetString()!;
+        var code = await f.InviteCodeAsync(1, id);
         var oldSeq = Seq(f, 2);
         await f.PostAsync(2, $"/api/movienight/groups/{id}/leave");
         await f.JoinAsync(2, code);
@@ -384,7 +353,7 @@ public class BotOwnerActionsTests
 
         Assert.Equal("Петя", name);
         await AssertMembers(f, id, [1L, 3L]);
-        Assert.Equal([$"Вас исключили из группы «{Name}»."], f.Sender.TextsTo(2));
+        Assert.Equal([RemovedText(Name)], f.Sender.TextsTo(2));
         Assert.Equal([$"Петя больше не в группе «{Name}»."], f.Sender.TextsTo(3));
         Assert.Empty(f.Sender.TextsTo(1));
     }

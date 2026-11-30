@@ -120,7 +120,7 @@ public class InviteAndJoinTests
         await f.SeedDefaultsAsync(3);
         f.Codes.Enqueue("AB12cd34EF");
         var (id, code) = await f.GroupWithAsync("Мы с Петей", 1, 2);
-        var joinedAt = TestInitData.DefaultNow.AddHours(3);
+        var joinedAt = TestInitData.DefaultNow.AddMinutes(3);   // 011: ссылка живёт 10 минут
         f.Clock.UtcNow = joinedAt;
         f.Sender.Clear();
 
@@ -244,8 +244,7 @@ public class InviteAndJoinTests
     public async Task AC16_JoinAtLimitIsCheckedAfterAlreadyMember_Order_CodeThenMemberThenLimit()
     {
         await using var f = new MovieNightFactory();
-        var other = await f.CreateGroupAsync(2, "Чужая");
-        var code = other.GetProperty("invite").GetProperty("code").GetString()!;
+        var (_, code) = await f.NewGroupWithCodeAsync(2, "Чужая");
         for (var i = 0; i < 20; i++) await f.CreateGroupAsync(1, $"G{i}");
 
         var response = await f.PostAsync(1, $"/api/movienight/invites/{code}/join");
@@ -309,8 +308,8 @@ public class InviteAndJoinTests
         {
             await using var f = new MovieNightFactory();
             for (var i = 0; i < 19; i++) await f.CreateGroupAsync(1, $"G{i}");
-            var a = (await f.CreateGroupAsync(2, "A")).GetProperty("invite").GetProperty("code").GetString()!;
-            var b = (await f.CreateGroupAsync(3, "B")).GetProperty("invite").GetProperty("code").GetString()!;
+            var (_, a) = await f.NewGroupWithCodeAsync(2, "A");
+            var (_, b) = await f.NewGroupWithCodeAsync(3, "B");
 
             var responses = await Task.WhenAll(
                 f.PostAsync(1, $"/api/movienight/invites/{a}/join"),

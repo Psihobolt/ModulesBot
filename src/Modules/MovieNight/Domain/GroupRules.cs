@@ -29,4 +29,7 @@ public static class GroupRules
     /// <summary>^[A-Za-z0-9]{10}$ (ASCII, регистрозависимо).</summary>
     public static bool IsValidInviteCode(string? code) =>
         code is { Length: InviteCodeLength } && code.All(char.IsAsciiLetterOrDigit);
+
+    /// <summary>Код действителен, пока now &lt; expiresAt (строго).</summary>
+    public static bool IsInviteActive(DateTimeOffset expiresAt, DateTimeOffset now) => now < expiresAt;
 }

@@ -17,7 +17,7 @@ public class GroupAccessTests
         yield return ["POST", "/api/movienight/groups", """{"name":"X"}"""];
         yield return ["GET", $"/api/movienight/groups/{Guid.Empty}", null!];
         yield return ["PUT", $"/api/movienight/groups/{Guid.Empty}/name", """{"name":"X"}"""];
-        yield return ["POST", $"/api/movienight/groups/{Guid.Empty}/invite", null!];
+        yield return ["POST", $"/api/movienight/groups/{Guid.Empty}/invites", null!];
         yield return ["DELETE", $"/api/movienight/groups/{Guid.Empty}/members/2", null!];
         yield return ["POST", $"/api/movienight/groups/{Guid.Empty}/leave", null!];
         yield return ["GET", "/api/movienight/invites/AB12cd34EF", null!];
@@ -63,6 +63,7 @@ public class GroupAccessTests
         f.Codes.Enqueue("AB12cd34EF");
         var g = await f.CreateGroupAsync(1, "Мы с Петей");
         var id = g.GetProperty("id").GetString()!;
+        Assert.Equal("AB12cd34EF", await f.InviteCodeAsync(1, id));
         f.Clock.UtcNow = t0.AddMinutes(1);
         await f.JoinAsync(2, "AB12cd34EF");
         f.Clock.UtcNow = t0.AddMinutes(2);
@@ -85,9 +86,9 @@ public class GroupAccessTests
         Assert.Equal("petya", members[1].GetProperty("username").GetString());
         Assert.Equal(JsonValueKind.Null, members[2].GetProperty("username").ValueKind);
         Assert.Equal([t0, t0.AddMinutes(1), t0.AddMinutes(2)], members.Select(m => m.GetProperty("joinedAt").GetDateTimeOffset()).ToArray());
-        Assert.Equal("AB12cd34EF", body.GetProperty("invite").GetProperty("code").GetString());
-        Assert.Equal("https://t.me/MovieNightBot/app?startapp=movienight_join_AB12cd34EF",
-            body.GetProperty("invite").GetProperty("miniAppLink").GetString());
+        Assert.False(body.TryGetProperty("invite", out _));
+        Assert.True(body.GetProperty("invites").GetProperty("enabled").GetBoolean());
+        Assert.Equal(10, body.GetProperty("invites").GetProperty("lifetimeMinutes").GetInt32());
     }
 
     [Fact]
@@ -126,13 +127,13 @@ public class GroupAccessTests
         await using var f = new MovieNightFactory();
         var (id, _) = await f.GroupWithAsync("Чужая", 1, 2);
         var name = f.ScalarString("SELECT Name FROM movienight_groups");
-        var codeBefore = f.ScalarString("SELECT InviteCode FROM movienight_groups");
+        var invitesBefore = f.Scalar("SELECT COUNT(*) FROM movienight_invites");
 
         var calls = new[]
         {
             await f.GetAsync(9, $"/api/movienight/groups/{id}"),
             await f.PutAsync(9, $"/api/movienight/groups/{id}/name", MovieNightFactory.NameBody("Взлом")),
-            await f.PostAsync(9, $"/api/movienight/groups/{id}/invite"),
+            await f.PostAsync(9, $"/api/movienight/groups/{id}/invites"),
             await f.DeleteAsync(9, $"/api/movienight/groups/{id}/members/2"),
             await f.PostAsync(9, $"/api/movienight/groups/{id}/leave"),
         };
@@ -140,7 +141,7 @@ public class GroupAccessTests
         foreach (var r in calls)
             await MovieNightFactory.AssertGroupProblemAsync(r, 404, "movienight_group_not_found", NotFoundTitle);
         Assert.Equal(name, f.ScalarString("SELECT Name FROM movienight_groups"));
-        Assert.Equal(codeBefore, f.ScalarString("SELECT InviteCode FROM movienight_groups"));
+        Assert.Equal(invitesBefore, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
         Assert.Equal(2, f.Scalar("SELECT COUNT(*) FROM movienight_group_members"));
     }
 
@@ -164,7 +165,7 @@ public class GroupAccessTests
         var r = new[]
         {
             await f.PutAsync(1, $"/api/movienight/groups/{Zero}/name", MovieNightFactory.NameBody("X")),
-            await f.PostAsync(1, $"/api/movienight/groups/{Zero}/invite"),
+            await f.PostAsync(1, $"/api/movienight/groups/{Zero}/invites"),
             await f.DeleteAsync(1, $"/api/movienight/groups/{Zero}/members/2"),
             await f.PostAsync(1, $"/api/movienight/groups/{Zero}/leave"),
         };
@@ -176,7 +177,7 @@ public class GroupAccessTests
     [Theory]
     [InlineData("GET", "/api/movienight/groups/abc", null)]
     [InlineData("PUT", "/api/movienight/groups/abc/name", """{"name":"X"}""")]
-    [InlineData("POST", "/api/movienight/groups/abc/invite", null)]
+    [InlineData("POST", "/api/movienight/groups/abc/invites", null)]
     [InlineData("DELETE", "/api/movienight/groups/abc/members/2", null)]
     [InlineData("POST", "/api/movienight/groups/abc/leave", null)]
     [InlineData("GET", "/api/movienight/groups/1234/", null)]

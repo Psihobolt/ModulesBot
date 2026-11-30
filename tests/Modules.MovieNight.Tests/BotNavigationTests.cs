@@ -25,7 +25,6 @@ public class BotNavigationTests
         {
             new[] { $"Пригласить|movienight:invite:{id}" },
             new[] { $"Переименовать|movienight:rename:{id}" },
-            new[] { $"Новая ссылка|movienight:newlink:{id}" },
         };
         if (multi) rows.Add([$"Участники|movienight:members:{id}"]);
         rows.Add([$"Выйти из группы|movienight:leave:{id}"]);
@@ -221,7 +220,8 @@ public class BotNavigationTests
     {
         var g = await f.GetGroupAsync(1, id);
         Assert.Equal(Name, g.GetProperty("name").GetString());
-        Assert.Equal(code, g.GetProperty("invite").GetProperty("code").GetString());
+        Assert.Equal(1, f.Scalar($"SELECT COUNT(*) FROM movienight_invites WHERE GroupId = '{id.ToUpperInvariant()}'"));
+        Assert.Equal(1, f.Scalar($"SELECT COUNT(*) FROM movienight_invites WHERE Code = '{code}'"));
         Assert.Equal([1L, 2L], MovieNightFactory.MemberIds(g));
         Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
     }
@@ -315,8 +315,6 @@ public class BotNavigationTests
 
     [Theory]
     [InlineData("rename", "")]
-    [InlineData("newlink", "")]
-    [InlineData("newlinkok", "")]
     [InlineData("members", "")]
     [InlineData("kick", ":1")]
     [InlineData("kickok", ":1")]
@@ -324,7 +322,7 @@ public class BotNavigationTests
     [InlineData("kickok", ":99999999999999999999")]
     public async Task AC9_NonOwnerMemberPressesOwnerButton_AlertCardEditedNothingChanged(string action, string tail)
     {
-        var (f, id, code) = await Setup(members: [2, 3]);
+        var (f, id, _) = await Setup(members: [2, 3]);
         await using var _ = f;
 
         var r = await f.Click(2, $"movienight:{action}:{id}{tail}");
@@ -336,7 +334,7 @@ public class BotNavigationTests
         Assert.Equal(MemberRows(id), Rows(r.Edit.Message));
         var g = await f.GetGroupAsync(1, id);
         Assert.Equal(Name, g.GetProperty("name").GetString());
-        Assert.Equal(code, g.GetProperty("invite").GetProperty("code").GetString());
+        Assert.Equal(1, f.Scalar($"SELECT COUNT(*) FROM movienight_invites WHERE GroupId = '{id.ToUpperInvariant()}'"));
         Assert.Equal([1L, 2L, 3L], MovieNightFactory.MemberIds(g));
         Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
         Assert.Equal(NotACommand, (await f.Text(2, "Новое")).SendTo(2).Message.Text);
@@ -347,8 +345,10 @@ public class BotNavigationTests
     [Fact]
     public async Task AC10_MemberPressesInvite_SendsNewMessageWithLinksAndShareCopyKeyboardAndEmptyAnswer()
     {
-        var (f, id, code) = await Setup(members: [2]);
+        var (f, id, _) = await Setup(members: [2]);
         await using var _ = f;
+        f.Codes.Enqueue("INVcode001");   // 011 AC-19: код создаётся при нажатии, а не берётся из группы
+        var code = "INVcode001";
 
         var r = await f.Click(2, $"movienight:invite:{id}");
 
@@ -369,8 +369,10 @@ public class BotNavigationTests
     public async Task S010_AC9_GroupNameWithSpecialChars_ShareUrlIsEscapedByFormula(string groupName)
     {
         await using var f = await NewAsync();
-        var (id, code) = await f.GroupWithAsync(groupName, 1, [2]);
+        var (id, _) = await f.GroupWithAsync(groupName, 1, [2]);
         f.Sender.Clear();
+        var code = "INVcode002";
+        f.Codes.Enqueue(code);
 
         var r = await f.Click(2, $"movienight:invite:{id}");
 
@@ -387,15 +389,17 @@ public class BotNavigationTests
     [Fact]
     public async Task S010_AC9_Invite_DoesNotAddNewCallbackData_ButCopyAndUrlButtonsHaveNone()
     {
-        var (f, id, code) = await Setup(members: [2]);
+        var (f, id, _) = await Setup(members: [2]);
         await using var _ = f;
+        var code = "INVcode003";
+        f.Codes.Enqueue(code);
 
         var r = await f.Click(2, $"movienight:invite:{id}");
 
         var buttons = ((InlineKeyboardMarkup)r.SendTo(2).Message.ReplyMarkup!).InlineKeyboard.SelectMany(x => x).ToArray();
         Assert.Equal(2, buttons.Length);
         Assert.All(buttons, b => Assert.Null(b.CallbackData));
-        Assert.Contains(code, buttons[1].CopyText!.Text);
+        Assert.Equal(MiniLink(code), buttons[1].CopyText!.Text);   // 011 TEST-6: MINOR 2 спеки 010 — точное равенство
     }
 
     [Fact]

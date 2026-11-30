@@ -124,7 +124,27 @@ public static class BotDriver
         Assert.Null(copy.WebApp);
     }
 
-    public static string InviteText(string name, string code) =>
-        $"Присоединяйся к группе «{name}» в Киновечере!\nОткрыть приложение: {MiniLink(code)}\nЧерез бота: {BotLink(code)}";
+    /// <summary>011 «Тексты» Invite: ShareText + ссылки + строка срока ({minutes} — форма «минуту/минуты/минут»).</summary>
+    public static string InviteText(string name, string code, int minutes = 10) =>
+        $"{ShareText(name)}!\nОткрыть приложение: {MiniLink(code)}\nЧерез бота: {BotLink(code)}\nСсылка действует {Minutes(minutes)}.";
+
+    public static string Minutes(int n)
+    {
+        var mod100 = n % 100;
+        var mod10 = n % 10;
+        var word = mod100 is >= 11 and <= 14 ? "минут" : mod10 == 1 ? "минуту" : mod10 is >= 2 and <= 4 ? "минуты" : "минут";
+        return $"{n} {word}";
+    }
+
+    public const string InviteExpiredText = "Срок действия ссылки истёк. Попросите участника группы прислать новую.";
+    public const string BannedText = "Вас исключили из этой группы. Вернуться можно только по ссылке от владельца группы.";
+    public const string InvitesDisabledText = "Ссылка-приглашение недоступна.";
+    public const string NewLinkObsoleteText = "Ссылки-приглашения теперь временные. Нажмите «Пригласить», чтобы получить новую.";
+
+    public static string RemovedText(string groupName) =>
+        $"Вас исключили из группы «{groupName}». Вернуться можно только по ссылке-приглашению от владельца группы.";
+
+    public static string ExpiredNoticeText(string displayName, string groupName) =>
+        $"{displayName} пытается вступить в группу «{groupName}» по вашей ссылке-приглашению, но срок её действия истёк. Отправьте новую ссылку.";
 
 }

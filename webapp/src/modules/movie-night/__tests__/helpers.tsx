@@ -4,7 +4,7 @@ import { RouterProvider } from 'react-router/dom';
 import { vi } from 'vitest';
 import { fakeTelegram } from '../../../platform/__tests__/fakeTelegram';
 import { jsonResponse, stubFetch } from '../../../platform/__tests__/testUtils';
-import type { GroupDto, MemberDto } from '../api';
+import type { GroupDto, InviteLinkDto, MemberDto } from '../api';
 import { movieNightModule } from '../index';
 
 export const LINK = 'https://t.me/MovieNightBot/app?startapp=movienight_join_AB12cd34EF';
@@ -31,9 +31,25 @@ export function makeGroup(meIndex = 0, over: Partial<GroupDto> = {}): GroupDto {
     ownerId: 1,
     isOwner: meIndex === 0,
     members: names.map((n, i) => member({ userId: i + 1, displayName: n, position: i + 1, isMe: i === meIndex, isOwner: i === 0 })),
-    invite: { code: 'AB12cd34EF', miniAppLink: LINK, botLink: 'https://t.me/MovieNightBot?start=movienight_join_AB12cd34EF' },
+    invites: { enabled: true, lifetimeMinutes: 10 },
     ...over,
   };
+}
+
+/** Ответ POST /groups/{id}/invites (011 AC-3). expiresAt задаётся в ЛОКАЛЬНОМ времени теста — HH:MM не зависит от часового пояса. */
+export function inviteLink(over: Partial<InviteLinkDto> = {}): InviteLinkDto {
+  return {
+    code: 'AB12cd34EF',
+    miniAppLink: LINK,
+    botLink: 'https://t.me/MovieNightBot?start=movienight_join_AB12cd34EF',
+    expiresAt: localIso(21, 40),
+    ...over,
+  };
+}
+
+/** ISO-момент (UTC), который в фиксированном поясе тестов (Asia/Vladivostok, UTC+10) выглядит как hh:mm. 21:40 = 11:40Z. */
+export function localIso(hours: number, minutes: number): string {
+  return new Date(Date.UTC(2026, 0, 15, hours - 10, minutes, 0)).toISOString();
 }
 
 export type Call = { method: string; path: string; body: unknown };

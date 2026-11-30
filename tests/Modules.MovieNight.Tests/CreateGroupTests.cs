@@ -21,7 +21,6 @@ public class CreateGroupTests
     {
         await using var f = new MovieNightFactory();
         await f.SeedAsync(1, "Аня", null, "anya");
-        f.Codes.Enqueue("AB12cd34EF");
         var now = TestInitData.DefaultNow.AddMinutes(7);
         f.Clock.UtcNow = now;
 
@@ -44,10 +43,11 @@ public class CreateGroupTests
         Assert.Equal("Аня", m.GetProperty("displayName").GetString());
         Assert.Equal("anya", m.GetProperty("username").GetString());
         Assert.Equal(now, m.GetProperty("joinedAt").GetDateTimeOffset());
-        var invite = g.GetProperty("invite");
-        Assert.Equal("AB12cd34EF", invite.GetProperty("code").GetString());
-        Assert.Equal("https://t.me/MovieNightBot/app?startapp=movienight_join_AB12cd34EF", invite.GetProperty("miniAppLink").GetString());
-        Assert.Equal("https://t.me/MovieNightBot?start=movienight_join_AB12cd34EF", invite.GetProperty("botLink").GetString());
+        // 011 AC-12: кода и ссылок в GroupDto больше нет; вместо invite — invites { enabled, lifetimeMinutes }.
+        Assert.False(g.TryGetProperty("invite", out _));
+        var invites = g.GetProperty("invites");
+        Assert.True(invites.GetProperty("enabled").GetBoolean());
+        Assert.Equal(10, invites.GetProperty("lifetimeMinutes").GetInt32());
         var location = response.Headers.Location!;
         var path = location.IsAbsoluteUri ? location.AbsolutePath : location.OriginalString;
         Assert.Equal($"/api/movienight/groups/{id}", path);
@@ -61,7 +61,7 @@ public class CreateGroupTests
 
         var g = await f.CreateGroupAsync(1);
 
-        Assert.Matches("^[A-Za-z0-9]{10}$", g.GetProperty("invite").GetProperty("code").GetString()!);
+        Assert.Matches("^[A-Za-z0-9]{10}$", await f.InviteCodeAsync(1, g.GetProperty("id").GetString()!));
     }
 
     [Fact]
@@ -83,10 +83,8 @@ public class CreateGroupTests
 
         var g = await f.CreateGroupAsync(1);
 
-        var invite = g.GetProperty("invite");
-        Assert.Equal(JsonValueKind.Null, invite.GetProperty("miniAppLink").ValueKind);
-        Assert.Equal(JsonValueKind.Null, invite.GetProperty("botLink").ValueKind);
-        Assert.Matches("^[A-Za-z0-9]{10}$", invite.GetProperty("code").GetString()!);
+        Assert.False(g.GetProperty("invites").GetProperty("enabled").GetBoolean());
+        Assert.False(g.TryGetProperty("invite", out _));
     }
 
     [Fact]
@@ -94,10 +92,10 @@ public class CreateGroupTests
     {
         await using var f = new MovieNightFactory { MiniAppShortName = null };
         f.Codes.Enqueue("AB12cd34EF");
-
         var g = await f.CreateGroupAsync(1);
 
-        var invite = g.GetProperty("invite");
+        var invite = await f.CreateInviteAsync(1, g.GetProperty("id").GetString()!);
+
         Assert.Equal("https://t.me/MovieNightBot?startapp=movienight_join_AB12cd34EF", invite.GetProperty("miniAppLink").GetString());
         Assert.Equal("https://t.me/MovieNightBot?start=movienight_join_AB12cd34EF", invite.GetProperty("botLink").GetString());
     }
@@ -252,8 +250,7 @@ public class CreateGroupTests
     {
         await using var f = new MovieNightFactory();
         await Create(f, 1, 20);
-        var other = await f.CreateGroupAsync(2, "Чужая");
-        var code = other.GetProperty("invite").GetProperty("code").GetString()!;
+        var (_, code) = await f.NewGroupWithCodeAsync(2, "Чужая");
 
         var response = await f.PostAsync(1, $"/api/movienight/invites/{code}/join");
 
@@ -267,9 +264,9 @@ public class CreateGroupTests
     {
         await using var f = new MovieNightFactory();
         await Create(f, 1, 19);
-        var other = await f.CreateGroupAsync(2, "Чужая");
+        var (_, code) = await f.NewGroupWithCodeAsync(2, "Чужая");
 
-        var joined = await f.JoinAsync(1, other.GetProperty("invite").GetProperty("code").GetString()!);
+        var joined = await f.JoinAsync(1, code);
 
         Assert.True(joined.GetProperty("joined").GetBoolean());
         Assert.Equal(20, f.Scalar("SELECT COUNT(*) FROM movienight_group_members WHERE UserId = 1"));
@@ -279,8 +276,7 @@ public class CreateGroupTests
     public async Task AC4_UserIn20GroupsAlreadyMemberOfTarget_JoinReturns200JoinedFalse()
     {
         await using var f = new MovieNightFactory();
-        var target = await f.CreateGroupAsync(2, "Целевая");
-        var code = target.GetProperty("invite").GetProperty("code").GetString()!;
+        var (_, code) = await f.NewGroupWithCodeAsync(2, "Целевая");
         await f.JoinAsync(1, code);
         await Create(f, 1, 19);
         Assert.Equal(20, f.Scalar("SELECT COUNT(*) FROM movienight_group_members WHERE UserId = 1"));
@@ -299,8 +295,8 @@ public class CreateGroupTests
         var a = await f.CreateGroupAsync(2, "A");
         var b = await f.CreateGroupAsync(3, "B");
         await f.CreateGroupAsync(4, "C");
-        await f.JoinAsync(1, a.GetProperty("invite").GetProperty("code").GetString()!);
-        await f.JoinAsync(1, b.GetProperty("invite").GetProperty("code").GetString()!);
+        await f.JoinAsync(1, await f.InviteCodeAsync(2, a.GetProperty("id").GetString()!));
+        await f.JoinAsync(1, await f.InviteCodeAsync(3, b.GetProperty("id").GetString()!));
 
         var response = await f.GetAsync(1, "/api/movienight/groups");
 
@@ -321,7 +317,7 @@ public class CreateGroupTests
         await using var f = new MovieNightFactory();
         await f.CreateGroupAsync(1, "G1");
         var g2 = await f.CreateGroupAsync(2, "G2");
-        await f.JoinAsync(1, g2.GetProperty("invite").GetProperty("code").GetString()!);
+        await f.JoinAsync(1, await f.InviteCodeAsync(2, g2.GetProperty("id").GetString()!));
         await f.CreateGroupAsync(1, "G3");
 
         var list = (await ApiCall.JsonAsync(await f.GetAsync(1, "/api/movienight/groups"))).EnumerateArray().ToArray();
@@ -344,95 +340,79 @@ public class CreateGroupTests
         Assert.Equal(0, body.GetArrayLength());
     }
 
-    // ---------------- AC-6 ----------------
+    // ---------------- AC-6 (004) → 011 AC-3: коды приглашений уникальны среди invites и revoked ----------------
 
     [Fact]
-    public async Task AC6_GeneratorReturnsCodeOfActiveGroup_NextCodeUsed()
+    public async Task AC6_GeneratorReturnsCodeOfExistingInvite_NextCodeUsed()
     {
         await using var f = new MovieNightFactory();
         f.Codes.Enqueue("AAAAAAAAAA", "AAAAAAAAAA", "BBBBBBBBBB");
-        await f.CreateGroupAsync(1, "Первая");
-
+        var (_, first) = await f.NewGroupWithCodeAsync(1, "Первая");
+        Assert.Equal("AAAAAAAAAA", first);
         var second = await f.CreateGroupAsync(2, "Вторая");
 
-        Assert.Equal("BBBBBBBBBB", second.GetProperty("invite").GetProperty("code").GetString());
+        var code = await f.InviteCodeAsync(2, second.GetProperty("id").GetString()!);
+
+        Assert.Equal("BBBBBBBBBB", code);
+        Assert.Equal(2, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
     }
 
     [Fact]
     public async Task AC6_GeneratorReturnsRevokedCode_ItIsNeverReissued()
     {
         await using var f = new MovieNightFactory();
-        f.Codes.Enqueue("OLDcode123", "NEWcode123");
         var g = await f.CreateGroupAsync(1, "Первая");
-        var id = g.GetProperty("id").GetString();
-        var regenerated = await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
-        Assert.Equal(HttpStatusCode.OK, regenerated.StatusCode);
-
+        var id = g.GetProperty("id").GetString()!;
+        f.Exec($"INSERT INTO movienight_revoked_invite_codes (Code, GroupId, RevokedAt) VALUES ('OLDcode123', '{id.ToUpperInvariant()}', '2026-01-01T00:00:00+00:00')");
         f.Codes.Enqueue("OLDcode123", "FRESHcod12");
+
+        var code = await f.InviteCodeAsync(1, id);
+
+        Assert.Equal("FRESHcod12", code);
+    }
+
+    [Fact]
+    public async Task AC6_FourCollisionsThenFreeCode_LaterAttemptSucceeds()
+    {
+        await using var f = new MovieNightFactory();
+        f.Codes.Enqueue("AAAAAAAAAA");
+        await f.NewGroupWithCodeAsync(1, "Первая");
         var second = await f.CreateGroupAsync(2, "Вторая");
-
-        Assert.Equal("FRESHcod12", second.GetProperty("invite").GetProperty("code").GetString());
-    }
-
-    [Fact]
-    public async Task AC6_RegenerateWhenGeneratorReturnsOccupiedCodes_SkipsToFreeCode()
-    {
-        await using var f = new MovieNightFactory();
-        f.Codes.Enqueue("AAAAAAAAAA", "BBBBBBBBBB");
-        var first = await f.CreateGroupAsync(1, "Первая");
-        await f.CreateGroupAsync(2, "Вторая");
-        var id = first.GetProperty("id").GetString();
-        f.Codes.Enqueue("BBBBBBBBBB", "AAAAAAAAAA", "CCCCCCCCCC");
-
-        var response = await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("CCCCCCCCCC", (await ApiCall.JsonAsync(response)).GetProperty("code").GetString());
-    }
-
-    [Fact]
-    public async Task AC6_FiveCollisionsOnCreate_Returns500InternalErrorAndNothingChanges()
-    {
-        await using var f = new MovieNightFactory();
-        f.Codes.Enqueue("AAAAAAAAAA");
-        await f.CreateGroupAsync(1, "Первая");
-        var callsBefore = f.Codes.Calls;
-        f.Codes.Enqueue("AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA");
-
-        var response = await f.PostAsync(2, "/api/movienight/groups", MovieNightFactory.NameBody("Вторая"));
-
-        await ApiCall.AssertProblemAsync(response, 500, "internal_error");
-        Assert.Equal(5, f.Codes.Calls - callsBefore);
-        Assert.Equal(1, f.Scalar("SELECT COUNT(*) FROM movienight_groups"));
-        Assert.Equal(1, f.Scalar("SELECT COUNT(*) FROM movienight_group_members"));
-    }
-
-    [Fact]
-    public async Task AC6_FourCollisionsThenFreeCode_FifthAttemptSucceeds()
-    {
-        await using var f = new MovieNightFactory();
-        f.Codes.Enqueue("AAAAAAAAAA");
-        await f.CreateGroupAsync(1, "Первая");
         f.Codes.Enqueue("AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA", "ZZZZZZZZZZ");
 
-        var second = await f.CreateGroupAsync(2, "Вторая");
+        var code = await f.InviteCodeAsync(2, second.GetProperty("id").GetString()!);
 
-        Assert.Equal("ZZZZZZZZZZ", second.GetProperty("invite").GetProperty("code").GetString());
+        Assert.Equal("ZZZZZZZZZZ", code);
     }
 
     [Fact]
-    public async Task AC6_FiveCollisionsOnRegenerate_Returns500AndCodeUnchanged()
+    public async Task AC6_FiveOccupiedCodesInARow_Returns500InternalErrorAndNoRowAdded()
     {
         await using var f = new MovieNightFactory();
         f.Codes.Enqueue("AAAAAAAAAA");
-        var g = await f.CreateGroupAsync(1, "Первая");
-        var id = g.GetProperty("id").GetString();
-        f.Codes.Enqueue("AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA", "AAAAAAAAAA");
+        var (id, _) = await f.NewGroupWithCodeAsync(1, "Первая");   // занят через movienight_invites
+        f.Exec($"INSERT INTO movienight_revoked_invite_codes (Code, GroupId, RevokedAt) VALUES ('REVOKEDcod', '{id.ToUpperInvariant()}', '2026-01-01T00:00:00+00:00')");
+        var created = f.Clock.UtcNow.ToString("yyyy-MM-dd HH:mm:ss+00:00", CultureInfo.InvariantCulture);
+        f.Exec($"INSERT INTO movienight_invites (Code, GroupId, CreatedBy, CreatedAt, ExpiresAt, ExpiredNoticeAt) VALUES ('MIGRATEDcd', '{id.ToUpperInvariant()}', NULL, '{created}', '{created}', NULL)");
+        var before = f.Scalar("SELECT COUNT(*) FROM movienight_invites");
+        var callsBefore = f.Codes.Calls;
+        f.Codes.Enqueue("AAAAAAAAAA", "REVOKEDcod", "MIGRATEDcd", "REVOKEDcod", "AAAAAAAAAA");
 
-        var response = await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
+        var response = await f.PostAsync(1, $"/api/movienight/groups/{id}/invites");
 
         await ApiCall.AssertProblemAsync(response, 500, "internal_error");
-        Assert.Equal("AAAAAAAAAA", f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
+        Assert.Equal(before, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
+        Assert.Equal(5, f.Codes.Calls - callsBefore);
+    }
+
+    [Fact]
+    public async Task AC2_CreateGroup_DoesNotCallCodeGeneratorAndAddsNoInviteRows()
+    {
+        await using var f = new MovieNightFactory();
+
+        await f.CreateGroupAsync(1);
+
+        Assert.Equal(0, f.Codes.Calls);
+        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_invites"));
     }
 }

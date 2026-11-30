@@ -109,6 +109,88 @@ describe('"Вступление" (AC-28)', () => {
     await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
   });
 
+  // 011 AC-18: тексты — константы клиента, а не title ответа (title сервера здесь намеренно другой).
+  const EXPIRED = 'Срок действия ссылки истёк. Попросите участника группы прислать новую.';
+  const BANNED = 'Вас исключили из этой группы. Вернуться можно только по ссылке от владельца группы.';
+
+  it('AC18: 410 on preview -> InviteExpired screen with MainButton "К моим группам", no "Вступить"', async () => {
+    mockApi({
+      'GET /movienight/invites/AB12cd34EF': problem(410, 'movienight_invite_expired', 'server title 410'),
+      'GET /movienight/groups': groupsList(),
+    });
+    const router = renderAt('/movienight', JOIN);
+
+    await expectText(EXPIRED);
+    expect(hasText('server title 410')).toBe(false);
+    await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
+    expect(screen.queryByText('Вступить')).toBeNull();
+    await pressMainWhenReady();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/movienight'));
+    expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('AC18: 410 on join (link expired while the screen was open) -> InviteExpired screen', async () => {
+    mockApi({
+      'GET /movienight/invites/AB12cd34EF': jsonResponse(PREVIEW),
+      'POST /movienight/invites/AB12cd34EF/join': problem(410, 'movienight_invite_expired', 'server title 410'),
+    });
+    renderAt('/movienight', JOIN);
+    await expectText('Приглашение в группу');
+
+    await pressMainWhenReady('Вступить');
+
+    await expectText(EXPIRED);
+    expect(hasText('server title 410')).toBe(false);
+    await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
+  });
+
+  it('AC18: 403 movienight_banned on preview -> Banned screen with MainButton "К моим группам"', async () => {
+    mockApi({
+      'GET /movienight/invites/AB12cd34EF': problem(403, 'movienight_banned', 'server title 403'),
+      'GET /movienight/groups': groupsList(),
+    });
+    renderAt('/movienight', JOIN);
+
+    await expectText(BANNED);
+    expect(hasText('server title 403')).toBe(false);
+    await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
+    expect(screen.queryByText('Вступить')).toBeNull();
+  });
+
+  it('AC18: 403 movienight_banned on join -> Banned screen, no retry request', async () => {
+    const api = mockApi({
+      'GET /movienight/invites/AB12cd34EF': jsonResponse(PREVIEW),
+      'POST /movienight/invites/AB12cd34EF/join': problem(403, 'movienight_banned', 'server title 403'),
+    });
+    renderAt('/movienight', JOIN);
+    await expectText('Приглашение в группу');
+
+    await pressMainWhenReady('Вступить');
+
+    await expectText(BANNED);
+    expect(hasText('server title 403')).toBe(false);
+    await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
+    expect(api.count('POST', '/movienight/invites/AB12cd34EF/join')).toBe(1);
+  });
+
+  it('AC18: the three blocked screens show different texts (410 vs 403 vs 404)', async () => {
+    const seen = new Set<string>();
+    for (const [status, code] of [
+      [410, 'movienight_invite_expired'],
+      [403, 'movienight_banned'],
+      [404, 'movienight_invite_not_found'],
+    ] as const) {
+      mockApi({ 'GET /movienight/invites/AB12cd34EF': problem(status, code, 'same server title') });
+      renderAt('/movienight', JOIN);
+      await waitFor(() => expect(hasText('Загрузка')).toBe(false));
+      await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
+      seen.add(document.body.textContent ?? '');
+      expect(hasText('same server title')).toBe(false);
+      cleanup();
+    }
+    expect(seen.size).toBe(3);
+  });
+
   it('AC28: code is URL-encoded in the request path', async () => {
     const api = mockApi({ 'GET /movienight/invites/a%2Fb': jsonResponse(PREVIEW) });
     renderAt('/movienight', '/movienight/join/a%2Fb');

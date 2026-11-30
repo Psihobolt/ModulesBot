@@ -2,14 +2,12 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeTelegram, pressMainWhenReady, tg } from '../../../platform/__tests__/fakeTelegram';
 import { deferred, expectText, hasText, jsonResponse } from '../../../platform/__tests__/testUtils';
-import { LINK, groupsList, makeGroup, mockApi, problem, renderAt } from './helpers';
+import { LINK, groupsList, inviteLink, makeGroup, mockApi, problem, renderAt } from './helpers';
 
 vi.mock('../../../platform/telegram', async () => ({
   telegram: (await import('../../../platform/__tests__/fakeTelegram')).fakeTelegram,
 }));
 
-// 010 AC-4 (заменяет «Не удалось скопировать ссылку» из 004 AC-25)
-const COPY_FAILED = 'Не удалось скопировать — выделите ссылку и скопируйте вручную';
 const NOT_OWNER = 'Это может сделать только владелец группы.';
 let openSpy: ReturnType<typeof vi.spyOn>;
 const href = window.location.href;
@@ -59,51 +57,17 @@ describe('"Группа" для участника (AC-25)', () => {
     expect(screen.getByText('Выйти из группы')).toBeInTheDocument();
   });
 
-  it('AC25: MainButton "Пригласить" shares the link through telegram.shareUrl with the group text', async () => {
-    mockApi({ 'GET /movienight/groups/g1': group(1) });
+  it('AC25: MainButton "Пригласить" creates an invite and shares it through telegram.shareUrl with the group text (011 AC-15)', async () => {
+    mockApi({ 'GET /movienight/groups/g1': group(1), 'POST /movienight/groups/g1/invites': jsonResponse(inviteLink()) });
     renderAt('/movienight/groups/g1');
     await expectText('Участники');
     await waitFor(() => expect(tg.mainText).toBe('Пригласить'));
 
     await pressMainWhenReady();
 
-    expect(fakeTelegram.shareUrl).toHaveBeenCalledWith(LINK, 'Присоединяйся к группе «Мы с Петей» в Киновечере');
-  });
-
-  it('AC25: "Скопировать ссылку" writes miniAppLink to the clipboard and confirms', async () => {
-    const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    mockApi({ 'GET /movienight/groups/g1': group(1) });
-    renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Скопировать ссылку'));
-
-    await expectText('Ссылка скопирована');
-    expect(writeText).toHaveBeenCalledWith(LINK);
-  });
-
-  it('AC25/AC4: clipboard rejection and no execCommand shows the manual-copy hint', async () => {
-    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(() => Promise.reject(new Error('denied'))) } });
-    mockApi({ 'GET /movienight/groups/g1': group(1) });
-    renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Скопировать ссылку'));
-
-    await expectText(COPY_FAILED);
-    expect(hasText('Ссылка скопирована')).toBe(false);
-  });
-
-  it('AC25/AC4: missing navigator.clipboard and no execCommand shows the manual-copy hint', async () => {
-    vi.stubGlobal('navigator', {});
-    mockApi({ 'GET /movienight/groups/g1': group(1) });
-    renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Скопировать ссылку'));
-
-    await expectText(COPY_FAILED);
+    await waitFor(() =>
+      expect(fakeTelegram.shareUrl).toHaveBeenCalledWith(LINK, 'Присоединяйся к группе «Мы с Петей» в Киновечере'),
+    );
   });
 
   it('AC25: leave confirmed -> POST leave and navigate to /movienight with replace', async () => {
@@ -137,9 +101,9 @@ describe('"Группа" для участника (AC-25)', () => {
     expect(router.state.location.pathname).toBe('/movienight/groups/g1');
   });
 
-  it('AC25/AC6: miniAppLink null -> "Ссылка-приглашение недоступна", no MainButton, no copy and share buttons', async () => {
+  it('AC25/011 AC-13: invites.enabled=false -> "Ссылка-приглашение недоступна", no MainButton, no copy and share buttons', async () => {
     mockApi({
-      'GET /movienight/groups/g1': group(1, { invite: { code: 'AB12cd34EF', miniAppLink: null, botLink: null } }),
+      'GET /movienight/groups/g1': group(1, { invites: { enabled: false, lifetimeMinutes: 10 } }),
     });
     renderAt('/movienight/groups/g1');
 
@@ -187,13 +151,13 @@ describe('"Группа" для участника (AC-25)', () => {
 });
 
 describe('"Группа" для владельца (AC-26)', () => {
-  it('AC26: owner sees rename, new invite, kick buttons for others only, plus the member buttons', async () => {
+  it('AC26: owner sees rename and kick buttons for others only, plus the member buttons', async () => {
     mockApi({ 'GET /movienight/groups/g1': group(0) });
     renderAt('/movienight/groups/g1');
     await expectText('Участники');
 
     expect(screen.getByText('Переименовать')).toBeInTheDocument();
-    expect(screen.getByText('Новая ссылка-приглашение')).toBeInTheDocument();
+    expect(screen.queryByText('Новая ссылка-приглашение')).toBeNull();   // 011 AC-13
     expect(screen.getAllByText('Исключить')).toHaveLength(2);
     expect(screen.getByText('Скопировать ссылку')).toBeInTheDocument();
     expect(screen.getByText('Выйти из группы')).toBeInTheDocument();
@@ -208,37 +172,6 @@ describe('"Группа" для владельца (AC-26)', () => {
     fireEvent.click(screen.getByText('Переименовать'));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/movienight/groups/g1/rename'));
-  });
-
-  it('AC26: new invite confirmed -> POST invite, link on screen updated, notice shown', async () => {
-    tg.setConfirmResult(true);
-    const newLink = 'https://t.me/MovieNightBot/app?startapp=movienight_join_NEWcode123';
-    const api = mockApi({
-      'GET /movienight/groups/g1': group(0),
-      'POST /movienight/groups/g1/invite': jsonResponse({ code: 'NEWcode123', miniAppLink: newLink, botLink: null }),
-    });
-    renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Новая ссылка-приглашение'));
-
-    await expectText('Создана новая ссылка');
-    expect(fakeTelegram.showConfirm).toHaveBeenCalledWith('Старая ссылка перестанет работать. Создать новую?');
-    expect(api.count('POST', '/movienight/groups/g1/invite')).toBe(1);
-    await pressMainWhenReady();
-    expect(fakeTelegram.shareUrl).toHaveBeenCalledWith(newLink, expect.any(String));
-  });
-
-  it('AC26: new invite declined -> no request', async () => {
-    tg.setConfirmResult(false);
-    const api = mockApi({ 'GET /movienight/groups/g1': group(0) });
-    renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Новая ссылка-приглашение'));
-
-    await waitFor(() => expect(fakeTelegram.showConfirm).toHaveBeenCalled());
-    expect(api.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
   });
 
   it('AC26: kick confirmed -> DELETE member then group reloaded', async () => {
@@ -313,10 +246,9 @@ describe('"Группа" для владельца (AC-26)', () => {
     await waitFor(() => expect(fakeTelegram.showConfirm).toHaveBeenCalledWith('Выйти из группы «Мы с Петей»?'));
   });
 
-  it.each([
-    ['invite', 'Новая ссылка-приглашение', 'POST /movienight/groups/g1/invite'],
-    ['kick', 'Исключить', 'DELETE /movienight/groups/g1/members/2'],
-  ])('AC26: 403 on %s shows the error title and reloads the group', async (_n, button, key) => {
+  it.each([['kick', 'Исключить', 'DELETE /movienight/groups/g1/members/2']])(
+    'AC26: 403 on %s shows the error title and reloads the group',
+    async (_n, button, key) => {
     tg.setConfirmResult(true);
     const api = mockApi({
       'GET /movienight/groups/g1': group(0),
@@ -329,7 +261,8 @@ describe('"Группа" для владельца (AC-26)', () => {
 
     await expectText(NOT_OWNER);
     expect(api.count('GET', '/movienight/groups/g1')).toBe(2);
-  });
+    },
+  );
 
   it('AC26: 404 movienight_member_not_found on kick reloads the group', async () => {
     tg.setConfirmResult(true);
@@ -344,21 +277,6 @@ describe('"Группа" для владельца (AC-26)', () => {
 
     await waitFor(() => expect(api.count('GET', '/movienight/groups/g1')).toBe(2));
     expect(hasText('Группа не найдена')).toBe(false);
-  });
-
-  it('AC26: 404 movienight_group_not_found on an action shows "Группа не найдена"', async () => {
-    tg.setConfirmResult(true);
-    mockApi({
-      'GET /movienight/groups/g1': group(0),
-      'POST /movienight/groups/g1/invite': problem(404, 'movienight_group_not_found', 'Группа не найдена.'),
-    });
-    renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Новая ссылка-приглашение'));
-
-    await expectText('Группа не найдена');
-    await waitFor(() => expect(tg.mainText).toBe('К моим группам'));
   });
 });
 
@@ -388,25 +306,6 @@ describe('Неперечисленные ошибки действий: "Не у
     expect(router.state.location.pathname).toBe('/movienight/groups/g1');
     expect(hasText('Участники')).toBe(true);
     expect(hasText('Группа не найдена')).toBe(false);
-    await waitFor(() => expect(tg.mainText).toBe('Пригласить'));
-  });
-
-  it.each(failures)('AC26: new invite fails with %s -> message shown, group not reloaded', async (_n, fail) => {
-    tg.setConfirmResult(true);
-    const api = mockApi({
-      'GET /movienight/groups/g1': group(0),
-      'POST /movienight/groups/g1/invite': fail,
-    });
-    const router = renderAt('/movienight/groups/g1');
-    await expectText('Участники');
-
-    fireEvent.click(screen.getByText('Новая ссылка-приглашение'));
-
-    await expectText(ACTION_FAILED);
-    expect(api.count('POST', '/movienight/groups/g1/invite')).toBe(1);
-    expect(api.count('GET', '/movienight/groups/g1')).toBe(1);
-    expect(router.state.location.pathname).toBe('/movienight/groups/g1');
-    expect(hasText('Создана новая ссылка')).toBe(false);
     await waitFor(() => expect(tg.mainText).toBe('Пригласить'));
   });
 

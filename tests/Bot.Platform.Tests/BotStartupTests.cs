@@ -229,7 +229,9 @@ public class BotStartupTests
         await BotHarness.PostWebhookAsync(host.Client, TestUpdates.Callback("demo:act:1"), secret);
 
         Assert.Contains(handler.Requests, r => r.Uri.ToString().Contains(token));   // the real client path was exercised
-        Assert.True(host.Logs.Entries.Count > 10);
+        // 011 AC-1: анонимные запросы больше не пишут в журнал (раньше каждый webhook-POST давал запись об отказе) —
+        // порог «журнал не пуст» снижен с 10 до 5, остальные проверки без изменений.
+        Assert.True(host.Logs.Entries.Count > 5, $"entries: {host.Logs.Entries.Count}");
         Assert.DoesNotContain(host.Logs.Entries, e => e.FullText.Contains(token) || e.FullText.Contains("AAH-Distinct"));
         Assert.DoesNotContain(host.Logs.Entries, e => e.FullText.Contains(secret));
         Assert.DoesNotContain(host.Logs.Entries, e => e.Category.StartsWith("System.Net.Http") && e.FullText.Contains("sendMessage"));

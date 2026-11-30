@@ -12,7 +12,8 @@ export type MemberDto = {
   isMe: boolean;
   isOwner: boolean;
 };
-export type InviteDto = { code: string; miniAppLink: string | null; botLink: string | null };
+export type InviteLinkDto = { code: string; miniAppLink: string; botLink: string; expiresAt: string };
+export type GroupInvitesDto = { enabled: boolean; lifetimeMinutes: number };
 export type GroupDto = {
   id: string;
   name: string;
@@ -20,7 +21,7 @@ export type GroupDto = {
   ownerId: number;
   isOwner: boolean;
   members: MemberDto[];
-  invite: InviteDto;
+  invites: GroupInvitesDto;
 };
 export type InvitePreviewDto = {
   groupName: string;
@@ -39,7 +40,7 @@ export const movieNightApi = {
   createGroup: (req: CreateGroupRequest) => api.post<GroupDto>('/movienight/groups', req),
   getGroup: (id: string) => api.get<GroupDto>(group(id)),
   renameGroup: (id: string, req: RenameGroupRequest) => api.put<GroupDto>(`${group(id)}/name`, req),
-  regenerateInvite: (id: string) => api.post<InviteDto>(`${group(id)}/invite`),
+  createInvite: (id: string) => api.post<InviteLinkDto>(`${group(id)}/invites`),
   removeMember: (id: string, userId: number) => api.del<void>(`${group(id)}/members/${userId}`),
   leaveGroup: (id: string) => api.post<void>(`${group(id)}/leave`),
   getInvite: (code: string) => api.get<InvitePreviewDto>(invite(code)),

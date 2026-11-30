@@ -34,7 +34,6 @@ internal static class GroupBotKeyboards
         if (group.OwnerId == viewerId)
         {
             rows.Add(Row(GroupBotTexts.RenameButton, GroupData("rename", group.Id)));
-            rows.Add(Row(GroupBotTexts.NewLinkButton, GroupData("newlink", group.Id)));
             if (group.Members.Count > 1)
             {
                 rows.Add(Row(GroupBotTexts.MembersButton, GroupData("members", group.Id)));
@@ -51,12 +50,11 @@ internal static class GroupBotKeyboards
         return new InlineKeyboardMarkup(rows);
     }
 
-    /// <summary>Вызывается только при ненулевых ссылках.</summary>
-    public static InlineKeyboardMarkup Invite(GroupDetails group)
+    public static InlineKeyboardMarkup Invite(string groupName, InviteLink invite)
     {
-        var link = group.MiniAppLink!;
+        var link = invite.MiniAppLink;
         var shareUrl = "https://t.me/share/url?url=" + Uri.EscapeDataString(link)
-            + "&text=" + Uri.EscapeDataString(GroupBotTexts.ShareText(group.Name));
+            + "&text=" + Uri.EscapeDataString(GroupBotTexts.ShareText(groupName));
         return new InlineKeyboardMarkup(
         [
             [InlineKeyboardButton.WithUrl(GroupBotTexts.ShareButton, shareUrl)],

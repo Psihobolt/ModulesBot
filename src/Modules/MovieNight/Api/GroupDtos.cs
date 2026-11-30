@@ -15,7 +15,9 @@ public sealed record MemberDto(
     bool IsMe,
     bool IsOwner);
 
-public sealed record InviteDto(string Code, string? MiniAppLink, string? BotLink);
+public sealed record InviteLinkDto(string Code, string MiniAppLink, string BotLink, DateTimeOffset ExpiresAt);
+
+public sealed record GroupInvitesDto(bool Enabled, int LifetimeMinutes);
 
 public sealed record GroupDto(
     Guid Id,
@@ -24,7 +26,7 @@ public sealed record GroupDto(
     long OwnerId,
     bool IsOwner,
     IReadOnlyList<MemberDto> Members,
-    InviteDto Invite);
+    GroupInvitesDto Invites);
 
 public sealed record InvitePreviewDto(
     string GroupName,

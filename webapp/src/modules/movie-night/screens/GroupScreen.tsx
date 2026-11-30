@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useRef, useState, type ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../../platform/api';
 import { useMainButton } from '../../../platform/buttons';
@@ -6,33 +6,41 @@ import { copyText } from '../../../platform/clipboard';
 import { LoadErrorScreen, LoadingScreen } from '../../../platform/screens';
 import { telegram } from '../../../platform/telegram';
 import { movieNightApi, type GroupDto, type MemberDto } from '../api';
+import { pluralMinutes } from '../plural';
 import { toApiError, useLoad } from '../useLoad';
-import { ACTION_FAILED, GroupNotFoundScreen, HOME } from './common';
+import { ACTION_FAILED, GroupNotFoundScreen, HOME, INVITES_DISABLED } from './common';
 
 function memberLabel(m: MemberDto): string {
   return `${m.position}. ${m.displayName}${m.isMe ? ' (вы)' : ''}${m.isOwner ? ' — владелец' : ''}`;
 }
 
+const pad = (n: number): string => String(n).padStart(2, '0');
+/** Локальное время устройства, 24 часа. */
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function GroupView(props: {
   group: GroupDto;
-  onGroup: (g: GroupDto) => void;
   onRefresh: () => Promise<void>;
   onGone: (e: ApiError) => void;
 }): ReactElement {
-  const { group, onGroup, onRefresh, onGone } = props;
+  const { group, onRefresh, onGone } = props;
   const navigate = useNavigate();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const link = group.invite.miniAppLink;
+  const [inviting, setInviting] = useState(false);
+  const [fallback, setFallback] = useState<{ link: string; expiresAt: string } | null>(null);
+  const invitingRef = useRef(false);
+  const enabled = group.invites.enabled;
   const shareText = `Присоединяйся к группе «${group.name}» в Киновечере`;
+  const disabled = busy || inviting;
 
   useMainButton(
-    link === null
-      ? null
-      : {
-          text: 'Пригласить',
-          onClick: () => telegram.shareUrl(link, shareText),
-        },
+    enabled
+      ? { text: 'Пригласить', loading: inviting, onClick: () => void share() }
+      : null,
   );
 
   const fail = async (e: unknown): Promise<void> => {
@@ -62,19 +70,79 @@ function GroupView(props: {
     }
   };
 
-  const copy = async (): Promise<void> => {
-    if (link === null) return;
-    if (await copyText(link)) {
-      setMessage('Ссылка скопирована');
-      telegram.haptic.notification('success');
+  const inviteFailed = async (e: unknown): Promise<void> => {
+    const err = toApiError(e);
+    if (err?.status === 404 && err.code === 'movienight_group_not_found') {
+      onGone(err);
+    } else if (err?.status === 503 && err.code === 'movienight_invites_disabled') {
+      setMessage(INVITES_DISABLED);
+      await onRefresh();
     } else {
-      setMessage('Не удалось скопировать — выделите ссылку и скопируйте вручную');
+      setMessage(ACTION_FAILED);
     }
   };
 
-  const share = (): void => {
-    if (link === null) return;
-    telegram.shareUrl(link, shareText);
+  const startInvite = (): boolean => {
+    if (invitingRef.current) return false;
+    invitingRef.current = true;
+    setInviting(true);
+    setMessage(null);
+    setFallback(null);
+    return true;
+  };
+
+  const endInvite = (): void => {
+    invitingRef.current = false;
+    setInviting(false);
+  };
+
+  // copyText вызывается синхронно в обработчике нажатия (до первого await) — иначе WebView
+  // теряет user activation и запись в буфер отклоняется.
+  const copy = async (): Promise<void> => {
+    if (!startInvite()) return;
+    const created = movieNightApi.createInvite(group.id);
+    const copied = copyText(created.then((i) => i.miniAppLink));
+    try {
+      const invite = await created;
+      const ok = await copied;
+      reportCopy(invite.miniAppLink, invite.expiresAt, ok);
+    } catch (e) {
+      await inviteFailed(e);
+    } finally {
+      endInvite();
+    }
+  };
+
+  const reportCopy = (link: string, expiresAt: string, ok: boolean): void => {
+    const until = formatTime(expiresAt);
+    if (ok) {
+      setMessage(`Ссылка скопирована. Действует до ${until}.`);
+      telegram.haptic.notification('success');
+    } else {
+      setMessage(`Не удалось скопировать — выделите ссылку и скопируйте вручную. Действует до ${until}.`);
+      setFallback({ link, expiresAt });
+    }
+  };
+
+  const copyAgain = async (): Promise<void> => {
+    if (fallback === null || invitingRef.current) return;
+    const { link, expiresAt } = fallback;
+    const ok = await copyText(link);
+    if (ok) setFallback(null);
+    reportCopy(link, expiresAt, ok);
+  };
+
+  const share = async (): Promise<void> => {
+    if (!startInvite()) return;
+    try {
+      const invite = await movieNightApi.createInvite(group.id);
+      telegram.shareUrl(invite.miniAppLink, shareText);
+      setMessage(`Ссылка действует до ${formatTime(invite.expiresAt)}.`);
+    } catch (e) {
+      await inviteFailed(e);
+    } finally {
+      endInvite();
+    }
   };
 
   const leave = async (): Promise<void> => {
@@ -87,15 +155,6 @@ function GroupView(props: {
     await run(async () => {
       await movieNightApi.leaveGroup(group.id);
       void navigate(HOME, { replace: true });
-    });
-  };
-
-  const regenerate = async (): Promise<void> => {
-    if (!(await telegram.showConfirm('Старая ссылка перестанет работать. Создать новую?'))) return;
-    await run(async () => {
-      const invite = await movieNightApi.regenerateInvite(group.id);
-      onGroup({ ...group, invite });
-      setMessage('Создана новая ссылка');
     });
   };
 
@@ -122,7 +181,7 @@ function GroupView(props: {
             <li key={m.userId} className="mn-members__item">
               <span>{memberLabel(m)}</span>
               {group.isOwner && !m.isMe && (
-                <button type="button" className="mn-link mn-link--danger" disabled={busy} onClick={() => void kick(m)}>
+                <button type="button" className="mn-link mn-link--danger" disabled={disabled} onClick={() => void kick(m)}>
                   Исключить
                 </button>
               )}
@@ -131,37 +190,45 @@ function GroupView(props: {
         </ul>
         <p className="screen__text">Порядок — по времени вступления</p>
       </section>
-      {link !== null && (
+      {enabled && (
         <section className="mn-section">
-          <h2 className="mn-section__title">Ссылка-приглашение</h2>
-          <p className="mn-invite__link">{link}</p>
+          <h2 className="mn-section__title">Пригласить в группу</h2>
+          <p className="screen__text">
+            Ссылка создаётся при нажатии и действует {pluralMinutes(group.invites.lifetimeMinutes)}.
+          </p>
+          {fallback !== null && (
+            <>
+              <p className="mn-invite__link">{fallback.link}</p>
+              <button type="button" className="mn-btn" disabled={disabled} onClick={() => void copyAgain()}>
+                Скопировать ещё раз
+              </button>
+            </>
+          )}
           <div className="mn-actions">
-            <button type="button" className="mn-btn" disabled={busy} onClick={() => void copy()}>
+            <button type="button" className="mn-btn" disabled={disabled} onClick={() => void copy()}>
               Скопировать ссылку
             </button>
-            <button type="button" className="mn-btn" disabled={busy} onClick={share}>
+            <button type="button" className="mn-btn" disabled={disabled} onClick={() => void share()}>
               Поделиться
             </button>
           </div>
         </section>
       )}
       <section className="mn-actions">
-        {link === null && <p className="screen__text">Ссылка-приглашение недоступна</p>}
+        {!enabled && <p className="screen__text">{INVITES_DISABLED}</p>}
         {group.isOwner && (
           <>
             <button
               type="button"
               className="mn-btn"
+              disabled={disabled}
               onClick={() => void navigate(`/movienight/groups/${encodeURIComponent(group.id)}/rename`)}
             >
               Переименовать
             </button>
-            <button type="button" className="mn-btn" disabled={busy} onClick={() => void regenerate()}>
-              Новая ссылка-приглашение
-            </button>
           </>
         )}
-        <button type="button" className="mn-btn mn-btn--danger" disabled={busy} onClick={() => void leave()}>
+        <button type="button" className="mn-btn mn-btn--danger" disabled={disabled} onClick={() => void leave()}>
           Выйти из группы
         </button>
       </section>
@@ -191,7 +258,6 @@ export function GroupScreen(): ReactElement {
   return (
     <GroupView
       group={state.data}
-      onGroup={(data) => setState({ status: 'ready', data })}
       onRefresh={refresh}
       onGone={(error) => setState({ status: 'error', error })}
     />
