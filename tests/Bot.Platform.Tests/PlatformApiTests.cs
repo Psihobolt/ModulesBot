@@ -219,33 +219,24 @@ public class PlatformApiTests
     [Fact]
     public void AC12_BotTokenMissing_StartupFailsNamingTheKey()
     {
-        using var factory = new PlatformFactory { Token = null };
+        var ex = StartupFailure.Capture(() => new PlatformFactory { Token = null });
 
-        var ex = Record.Exception(() => factory.CreateClient());
-
-        Assert.NotNull(ex);
         Assert.Contains("Bot:Token", ex.ToString());
     }
 
     [Fact]
     public void AC12_BotTokenEmpty_StartupFailsNamingTheKey()
     {
-        using var factory = new PlatformFactory { Token = "" };
+        var ex = StartupFailure.Capture(() => new PlatformFactory { Token = "" });
 
-        var ex = Record.Exception(() => factory.CreateClient());
-
-        Assert.NotNull(ex);
         Assert.Contains("Bot:Token", ex.ToString());
     }
 
     [Fact]
     public void AC12_BotTokenWhitespace_StartupFailsNamingTheKey()
     {
-        using var factory = new PlatformFactory { Token = "   " };
+        var ex = StartupFailure.Capture(() => new PlatformFactory { Token = "   " });
 
-        var ex = Record.Exception(() => factory.CreateClient());
-
-        Assert.NotNull(ex);
         Assert.Contains("Bot:Token", ex.ToString());
     }
 
@@ -253,12 +244,13 @@ public class PlatformApiTests
     public void AC12_StartupErrorForSecretToken_DoesNotContainTokenValue()
     {
         // an invalid *other* option must not echo the token either
-        using var factory = new PlatformFactory { Token = "999999:VERY-SECRET-VALUE" };
-        factory.Settings["Auth:InitDataMaxAge"] = "-01:00:00";
+        var ex = StartupFailure.Capture(() =>
+        {
+            var factory = new PlatformFactory { Token = "999999:VERY-SECRET-VALUE" };
+            factory.Settings["Auth:InitDataMaxAge"] = "-01:00:00";
+            return factory;
+        });
 
-        var ex = Record.Exception(() => factory.CreateClient());
-
-        Assert.NotNull(ex);
         Assert.DoesNotContain("VERY-SECRET-VALUE", ex.ToString());
     }
 
