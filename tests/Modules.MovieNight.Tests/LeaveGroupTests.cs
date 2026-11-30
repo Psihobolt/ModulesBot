@@ -80,7 +80,8 @@ public class LeaveGroupTests
         Assert.True(g.GetProperty("isOwner").GetBoolean());
         Assert.Equal([2L, 3L], MovieNightFactory.MemberIds(g));
         AssertOwnerInvariant(g);
-        Assert.Equal(code, g.GetProperty("invite").GetProperty("code").GetString());
+        // 011: код на экране не хранится; ссылка владельца, выходящего из группы, остаётся действующей до срока.
+        Assert.Equal(1, f.Scalar($"SELECT COUNT(*) FROM movienight_invites WHERE Code = '{code}'"));
         Assert.Equal(["Аня больше не в группе «Мы с Петей». Теперь вы владелец группы."], f.Sender.TextsTo(2));
         Assert.Equal(["Аня больше не в группе «Мы с Петей»."], f.Sender.TextsTo(3));
         Assert.Empty(f.Sender.TextsTo(1));

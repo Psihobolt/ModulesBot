@@ -3,6 +3,7 @@ using Bot.Platform.Time;
 using Bot.Platform.Users;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Modules.MovieNight.Application;
 using Modules.MovieNight.Domain;
 
@@ -15,9 +16,12 @@ internal sealed class EfGroupService(
     IUserDirectory directory,
     IMessageSender sender,
     IDeepLinks deepLinks,
+    IOptions<MovieNightOptions> options,
     ILogger<EfGroupService> logger) : IGroupService
 {
     private const string ModuleName = "movienight";
+    private const string JoinPrefix = "join_";
+    private const string SampleCode = "AAAAAAAAAA";
     private const int CodeAttempts = 5;
     private const int WriteAttempts = 3;
     private const int SqliteBusy = 5;
@@ -30,6 +34,7 @@ internal sealed class EfGroupService(
         Left,
         LeftNewOwner,
         Removed,
+        ExpiredInvite,
     }
 
     private sealed record Notice(long RecipientId, NoticeKind Kind, long SubjectId, string GroupName);
@@ -66,7 +71,6 @@ internal sealed class EfGroupService(
                 {
                     Id = Guid.NewGuid(),
                     Name = normalized,
-                    InviteCode = await AllocateCodeAsync(ct),
                     OwnerId = userId,
                     CreatedBy = userId,
                     CreatedAt = now,
@@ -105,26 +109,40 @@ internal sealed class EfGroupService(
         return await LoadDetailsAsync(groupId, ct);
     }
 
-    public async Task<InviteInfo> RegenerateInviteAsync(long userId, Guid groupId, CancellationToken ct)
-    {
-        var code = await WriteAsync<string>(
+    public async Task<InviteLink> CreateInviteAsync(long userId, Guid groupId, CancellationToken ct) =>
+        await WriteAsync<InviteLink>(
             async () =>
             {
-                var group = await RequireOwnedGroupAsync(userId, groupId, ct);
-                var newCode = await AllocateCodeAsync(ct);
-                db.RevokedInviteCodes.Add(new RevokedInviteCode
+                await RequireMemberGroupAsync(userId, groupId, ct);
+                // 404 → 503 → выделение кода (AC-4): без ссылок генератор не вызывается.
+                if (!LinksAvailable())
                 {
-                    Code = group.InviteCode,
-                    GroupId = group.Id,
-                    RevokedAt = clock.UtcNow,
-                });
-                group.InviteCode = newCode;
+                    throw new GroupException(GroupError.InvitesDisabled);
+                }
+
+                var code = await AllocateCodeAsync(ct);
+                var payload = JoinPrefix + code;
+                var miniApp = deepLinks.MiniApp(ModuleName, payload);
+                var bot = deepLinks.BotStart(ModuleName, payload);
+                if (miniApp is null || bot is null)
+                {
+                    throw new GroupException(GroupError.InvitesDisabled);
+                }
+
+                var now = clock.UtcNow;
+                var invite = new Invite
+                {
+                    Code = code,
+                    GroupId = groupId,
+                    CreatedBy = userId,
+                    CreatedAt = now,
+                    ExpiresAt = now + options.Value.InviteLifetime,
+                };
+                db.Invites.Add(invite);
                 await db.SaveChangesAsync(ct);
-                return (newCode, []);
+                return (new InviteLink(code, miniApp, bot, invite.ExpiresAt), []);
             },
             ct);
-        return new InviteInfo(code, deepLinks.MiniApp(ModuleName, "join_" + code), deepLinks.BotStart(ModuleName, "join_" + code));
-    }
 
     public async Task RemoveMemberAsync(long userId, Guid groupId, long memberUserId, CancellationToken ct) =>
         await WriteAsync<int>(
@@ -200,59 +218,151 @@ internal sealed class EfGroupService(
 
     public async Task<InvitePreview> GetInviteAsync(long userId, string code, CancellationToken ct)
     {
-        var group = await FindGroupByCodeAsync(code, ct);
-        var memberIds = await db.Members.AsNoTracking().Where(m => m.GroupId == group.Id)
-            .OrderBy(m => m.JoinSeq).Select(m => m.UserId).ToListAsync(ct);
-        if (memberIds.Count == 0)
+        var check = await WriteAsync<InviteCheck>(() => CheckInviteAsync(userId, code, join: false, ct), ct);
+        if (check.Error is { } error)
         {
-            throw new GroupException(GroupError.InviteNotFound);
+            throw new GroupException(error);
         }
 
-        var users = await directory.FindManyAsync(memberIds, ct);
-        var already = memberIds.Contains(userId);
+        var users = await directory.FindManyAsync(check.MemberIds, ct);
         return new InvitePreview(
-            group.Name,
-            memberIds.Select(id => NameOf(users, id)).ToList(),
-            already,
-            already ? group.Id : null);
+            check.GroupName,
+            check.MemberIds.Select(id => NameOf(users, id)).ToList(),
+            check.AlreadyMember,
+            check.AlreadyMember ? check.GroupId : null);
     }
 
     public async Task<JoinResult> JoinAsync(long userId, string code, CancellationToken ct)
     {
-        var (joined, groupId) = await WriteAsync<(bool, Guid)>(
-            async () =>
+        var check = await WriteAsync<InviteCheck>(() => CheckInviteAsync(userId, code, join: true, ct), ct);
+        if (check.Error is { } error)
+        {
+            throw new GroupException(error);
+        }
+
+        return new JoinResult(check.Joined, await LoadDetailsAsync(check.GroupId, ct));
+    }
+
+    private sealed record InviteCheck(
+        GroupError? Error,
+        Guid GroupId,
+        string GroupName,
+        IReadOnlyList<long> MemberIds,
+        bool AlreadyMember,
+        bool Joined);
+
+    // Порядок проверок 011 AC-6; всё в транзакции записи. Ошибки возвращаются значением, а не исключением:
+    // исключение откатило бы отметку ExpiredNoticeAt (AC-7) вместе с транзакцией.
+    private async Task<(InviteCheck Value, List<Notice> Notices)> CheckInviteAsync(
+        long userId,
+        string code,
+        bool join,
+        CancellationToken ct)
+    {
+        static (InviteCheck, List<Notice>) Fail(GroupError error) =>
+            (new InviteCheck(error, Guid.Empty, string.Empty, [], false, false), []);
+
+        if (!GroupRules.IsValidInviteCode(code))
+        {
+            return Fail(GroupError.InviteNotFound);
+        }
+
+        // SQLite "=" для TEXT регистрозависим (BINARY collation).
+        var invite = await db.Invites.FirstOrDefaultAsync(i => i.Code == code, ct);
+        if (invite is null || await db.RevokedInviteCodes.AnyAsync(r => r.Code == code, ct))
+        {
+            return Fail(GroupError.InviteNotFound);
+        }
+
+        var group = await db.Groups.FirstOrDefaultAsync(g => g.Id == invite.GroupId, ct);
+        var memberIds = group is null
+            ? []
+            : await db.Members.Where(m => m.GroupId == group.Id).OrderBy(m => m.JoinSeq).Select(m => m.UserId).ToListAsync(ct);
+        if (group is null || memberIds.Count == 0)
+        {
+            return Fail(GroupError.InviteNotFound);
+        }
+
+        InviteCheck Result(GroupError? error, bool already, bool joined) =>
+            new(error, group.Id, group.Name, memberIds, already, joined);
+
+        if (memberIds.Contains(userId))
+        {
+            return (Result(null, already: true, joined: false), []);
+        }
+
+        var ban = await db.Bans.FirstOrDefaultAsync(b => b.GroupId == group.Id && b.UserId == userId, ct);
+        var banLifted = false;
+        if (ban is not null)
+        {
+            // Снимает запрет только ссылка текущего владельца, созданная после исключения (AC-9).
+            banLifted = invite.CreatedBy is { } creator && creator == group.OwnerId && invite.CreatedAt > ban.BannedAt;
+            if (!banLifted)
             {
-                var group = await FindGroupByCodeAsync(code, ct);
-                var existing = await db.Members.Where(m => m.GroupId == group.Id)
-                    .Select(m => m.UserId).ToListAsync(ct);
-                if (existing.Count == 0)
-                {
-                    throw new GroupException(GroupError.InviteNotFound);
-                }
+                return (Result(GroupError.Banned, already: false, joined: false), []);
+            }
+        }
 
-                if (existing.Contains(userId))
-                {
-                    return ((false, group.Id), []);
-                }
-
-                if (await CountMembershipsAsync(userId, ct) >= GroupRules.MaxGroupsPerUser)
-                {
-                    throw new GroupException(GroupError.GroupLimit);
-                }
-
-                db.Members.Add(new GroupMember { GroupId = group.Id, UserId = userId, JoinedAt = clock.UtcNow });
+        var now = clock.UtcNow;
+        if (!GroupRules.IsInviteActive(invite.ExpiresAt, now))
+        {
+            var notices = new List<Notice>();
+            if (invite.CreatedBy is { } creator && invite.ExpiredNoticeAt is null)
+            {
+                // Отметка фиксируется в этой же транзакции до отправки: параллельная попытка увидит её и не продублирует.
+                invite.ExpiredNoticeAt = now;
                 await db.SaveChangesAsync(ct);
-                var notices = existing.Select(id => new Notice(id, NoticeKind.Joined, userId, group.Name)).ToList();
-                return ((true, group.Id), notices);
-            },
-            ct);
-        return new JoinResult(joined, await LoadDetailsAsync(groupId, ct));
+                if (memberIds.Contains(creator))
+                {
+                    notices.Add(new Notice(creator, NoticeKind.ExpiredInvite, userId, group.Name));
+                }
+            }
+
+            return (Result(GroupError.InviteExpired, already: false, joined: false), notices);
+        }
+
+        if (!join)
+        {
+            return (Result(null, already: false, joined: false), []);
+        }
+
+        if (await CountMembershipsAsync(userId, ct) >= GroupRules.MaxGroupsPerUser)
+        {
+            return (Result(GroupError.GroupLimit, already: false, joined: false), []);
+        }
+
+        db.Members.Add(new GroupMember { GroupId = group.Id, UserId = userId, JoinedAt = now });
+        if (ban is not null && banLifted)
+        {
+            db.Bans.Remove(ban);
+        }
+
+        await db.SaveChangesAsync(ct);
+        var joinedNotices = memberIds.Select(id => new Notice(id, NoticeKind.Joined, userId, group.Name)).ToList();
+        return (Result(null, already: false, joined: true), joinedNotices);
     }
 
     // Общая часть исключения: удаление членства и уведомления (остальным, кроме исполнителя, и исключённому).
     private async Task<List<Notice>> RemoveAsync(Group group, long executorId, GroupMember target, CancellationToken ct)
     {
         db.Members.Remove(target);
+        var ban = await db.Bans.FirstOrDefaultAsync(b => b.GroupId == group.Id && b.UserId == target.UserId, ct);
+        if (ban is null)
+        {
+            db.Bans.Add(new GroupBan
+            {
+                GroupId = group.Id,
+                UserId = target.UserId,
+                BannedAt = clock.UtcNow,
+                BannedBy = executorId,
+            });
+        }
+        else
+        {
+            ban.BannedAt = clock.UtcNow;
+            ban.BannedBy = executorId;
+        }
+
         await db.SaveChangesAsync(ct);
 
         var others = await db.Members.Where(m => m.GroupId == group.Id && m.UserId != executorId)
@@ -374,9 +484,17 @@ internal sealed class EfGroupService(
         NoticeKind.Joined => $"{subjectName} теперь в группе «{notice.GroupName}».",
         NoticeKind.Left => $"{subjectName} больше не в группе «{notice.GroupName}».",
         NoticeKind.LeftNewOwner => $"{subjectName} больше не в группе «{notice.GroupName}». Теперь вы владелец группы.",
-        NoticeKind.Removed => $"Вас исключили из группы «{notice.GroupName}».",
+        NoticeKind.Removed => $"Вас исключили из группы «{notice.GroupName}». Вернуться можно только по ссылке-приглашению от владельца группы.",
+        NoticeKind.ExpiredInvite =>
+            $"{subjectName} пытается вступить в группу «{notice.GroupName}» по вашей ссылке-приглашению, но срок её действия истёк. Отправьте новую ссылку.",
         _ => throw new ArgumentOutOfRangeException(nameof(notice)),
     };
+
+    // IDeepLinks не даёт признака «ссылки строятся» без payload; проверяем на образцовом коде нужной длины
+    // (результат null зависит только от Bot:Username), чтобы не расширять публичный контракт платформы.
+    private bool LinksAvailable() =>
+        deepLinks.MiniApp(ModuleName, JoinPrefix + SampleCode) is not null
+        && deepLinks.BotStart(ModuleName, JoinPrefix + SampleCode) is not null;
 
     private Task<int> CountMembershipsAsync(long userId, CancellationToken ct) =>
         db.Members.CountAsync(m => m.UserId == userId, ct);
@@ -386,7 +504,7 @@ internal sealed class EfGroupService(
         for (var i = 0; i < CodeAttempts; i++)
         {
             var code = codeGenerator.Next();
-            if (!await db.Groups.AnyAsync(g => g.InviteCode == code, ct)
+            if (!await db.Invites.AnyAsync(i => i.Code == code, ct)
                 && !await db.RevokedInviteCodes.AnyAsync(r => r.Code == code, ct))
             {
                 return code;
@@ -418,18 +536,6 @@ internal sealed class EfGroupService(
         return group.OwnerId == userId ? group : throw new GroupException(GroupError.NotOwner);
     }
 
-    private async Task<Group> FindGroupByCodeAsync(string code, CancellationToken ct)
-    {
-        if (!GroupRules.IsValidInviteCode(code))
-        {
-            throw new GroupException(GroupError.InviteNotFound);
-        }
-
-        // SQLite "=" для TEXT регистрозависим (BINARY collation); коды перевыпущенных групп в Groups не хранятся.
-        return await db.Groups.FirstOrDefaultAsync(g => g.InviteCode == code, ct)
-            ?? throw new GroupException(GroupError.InviteNotFound);
-    }
-
     private async Task<GroupDetails> LoadDetailsAsync(Guid groupId, CancellationToken ct)
     {
         var group = await db.Groups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct)
@@ -451,15 +557,14 @@ internal sealed class EfGroupService(
             index + 1,
             m.JoinedAt,
             m.UserId == ownerId)).ToList();
-        var payload = "join_" + group.InviteCode;
+        var invitesEnabled = LinksAvailable();
         return new GroupDetails(
             group.Id,
             group.Name,
             group.CreatedAt,
             ownerId,
             infos,
-            group.InviteCode,
-            deepLinks.MiniApp(ModuleName, payload),
-            deepLinks.BotStart(ModuleName, payload));
+            invitesEnabled,
+            options.Value.InviteLifetime);
     }
 }

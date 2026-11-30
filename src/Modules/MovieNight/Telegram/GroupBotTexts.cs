@@ -17,8 +17,9 @@ internal static class GroupBotTexts
     public const string MemberGone = "Этот участник уже не в группе";
     public const string CannotRemoveSelf = "Чтобы уйти из группы, используйте «Выйти».";
     public const string InviteUnavailable = "Ссылка-приглашение недоступна";
-    public const string NewLinkConfirm = "Старая ссылка перестанет работать. Создать новую?";
-    public const string NewLinkCreated = "Создана новая ссылка";
+    public const string NewLinkObsolete = "Ссылки-приглашения теперь временные. Нажмите «Пригласить», чтобы получить новую.";
+    public const string InviteExpired = "Срок действия ссылки истёк. Попросите участника группы прислать новую.";
+    public const string Banned = "Вас исключили из этой группы. Вернуться можно только по ссылке от владельца группы.";
     public const string InviteInvalid = "Приглашение недействительно или группа больше не существует.";
     public const string NotJoining = "Хорошо, не вступаем.";
 
@@ -29,9 +30,7 @@ internal static class GroupBotTexts
     public const string ToListButton = "« К списку групп";
     public const string OpenAppButton = "Открыть приложение";
     public const string RenameButton = "Переименовать";
-    public const string NewLinkButton = "Новая ссылка";
     public const string MembersButton = "Участники";
-    public const string NewLinkYesButton = "Да, новая ссылка";
     public const string ToGroupButton = "« К группе";
     public const string KickYesButton = "Да, исключить";
     public const string LeaveYesButton = "Да, выйти";
@@ -67,8 +66,18 @@ internal static class GroupBotTexts
         return sb.ToString();
     }
 
-    public static string Invite(GroupDetails group) =>
-        $"Присоединяйся к группе «{group.Name}» в Киновечере!\nОткрыть приложение: {group.MiniAppLink}\nЧерез бота: {group.BotLink}";
+    public static string Invite(string groupName, InviteLink link, TimeSpan lifetime) =>
+        $"{ShareText(groupName)}!\nОткрыть приложение: {link.MiniAppLink}\nЧерез бота: {link.BotLink}\n"
+        + $"Ссылка действует {Minutes((int)lifetime.TotalMinutes)}.";
+
+    /// <summary>Число и форма «минуту/минуты/минут» по правилу русского языка.</summary>
+    public static string Minutes(int n)
+    {
+        var mod100 = n % 100;
+        var mod10 = n % 10;
+        var word = mod100 is >= 11 and <= 14 ? "минут" : mod10 == 1 ? "минуту" : mod10 is >= 2 and <= 4 ? "минуты" : "минут";
+        return $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {word}";
+    }
 
     public static string MembersTitle(string groupName) => $"Участники группы «{groupName}»:";
 

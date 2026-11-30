@@ -87,15 +87,13 @@ public class BotJoinTests
     }
 
     [Fact]
-    public async Task AC15_StartWithRegeneratedOldCode_Invalid()
+    public async Task AC15_StartWithRevokedCode_Invalid()
     {
         var (f, id) = await Setup(2);
         await using var _ = f;
-        f.Codes.Enqueue("NEWcode123");
-        await f.Click(1, $"movienight:newlinkok:{id}");
-        f.Sender.Clear();
+        f.Exec($"INSERT INTO movienight_revoked_invite_codes (Code, GroupId, RevokedAt) VALUES ('REVOKEDcod', '{id.ToUpperInvariant()}', '2026-01-01T00:00:00+00:00')");
 
-        var r = await f.Start(4, "movienight_join_" + Code);
+        var r = await f.Start(4, "movienight_join_REVOKEDcod");
 
         Assert.Equal(InviteInvalid, r.SendTo(4).Message.Text);
     }
@@ -209,15 +207,13 @@ public class BotJoinTests
     }
 
     [Fact]
-    public async Task AC16_JoinWithOldCodeAfterRegeneration_EditsInvalid()
+    public async Task AC16_JoinWithRevokedCode_EditsInvalid()
     {
         var (f, id) = await Setup(2);
         await using var _ = f;
-        f.Codes.Enqueue("NEWcode123");
-        await f.Click(1, $"movienight:newlinkok:{id}");
-        f.Sender.Clear();
+        f.Exec($"INSERT INTO movienight_revoked_invite_codes (Code, GroupId, RevokedAt) VALUES ('REVOKEDcod', '{id.ToUpperInvariant()}', '2026-01-01T00:00:00+00:00')");
 
-        var r = await f.Click(4, $"movienight:join:{Code}");
+        var r = await f.Click(4, "movienight:join:REVOKEDcod");
 
         Assert.Equal(InviteInvalid, r.Edit.Message.Text);
         Assert.Equal(0, Count(f, "UserId = 4"));

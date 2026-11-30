@@ -17,6 +17,9 @@ public sealed class RecordingSender : IMessageSender
     /// <summary>Что вернуть/бросить для получателя; по умолчанию Sent.</summary>
     public Func<long, SendResult> Behavior { get; set; } = _ => new SendResult(SendStatus.Sent, 1);
 
+    /// <summary>Асинхронный шлюз перед отправкой (для управляемого порядка шагов в тестах гонок); null = нет.</summary>
+    public Func<long, Task>? BeforeSend { get; set; }
+
     public IReadOnlyList<SentMessage> Sent => _sent.ToArray();
 
     public IReadOnlyList<string> TextsTo(long chatId) =>
@@ -35,11 +38,16 @@ public sealed class RecordingSender : IMessageSender
         _journal.Clear();
     }
 
-    public Task<SendResult> SendAsync(long chatId, OutgoingMessage message, CancellationToken cancellationToken)
+    public async Task<SendResult> SendAsync(long chatId, OutgoingMessage message, CancellationToken cancellationToken)
     {
+        if (BeforeSend is { } gate)
+        {
+            await gate(chatId);
+        }
+
         _sent.Enqueue(new SentMessage(chatId, message.Text, cancellationToken, message));
         _journal.Enqueue(new SenderEntry(false, chatId, null, message));
-        return Task.FromResult(Behavior(chatId));
+        return Behavior(chatId);
     }
 
     public Task<SendResult> EditAsync(long chatId, int messageId, OutgoingMessage message, CancellationToken cancellationToken)

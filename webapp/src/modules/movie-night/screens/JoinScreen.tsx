@@ -5,7 +5,7 @@ import { LoadErrorScreen, LoadingScreen } from '../../../platform/screens';
 import { telegram } from '../../../platform/telegram';
 import { movieNightApi, type InvitePreviewDto } from '../api';
 import { toApiError, useLoad } from '../useLoad';
-import { ACTION_FAILED, BackToGroupsScreen, INVITE_NOT_FOUND } from './common';
+import { ACTION_FAILED, BANNED, BackToGroupsScreen, INVITE_EXPIRED, INVITE_NOT_FOUND } from './common';
 
 function JoinView(props: {
   code: string;
@@ -32,6 +32,8 @@ function JoinView(props: {
     } catch (e) {
       const err = toApiError(e);
       if (err?.status === 404) onBlocked(INVITE_NOT_FOUND);
+      else if (err?.status === 410) onBlocked(INVITE_EXPIRED);
+      else if (err?.status === 403 && err.code === 'movienight_banned') onBlocked(BANNED);
       else if (err?.status === 409) onBlocked(err.title);
       else setMessage(ACTION_FAILED);
       busy.current = false;
@@ -78,6 +80,10 @@ export function JoinScreen(): ReactElement {
   if (state.status === 'loading') return <LoadingScreen />;
   if (state.status === 'error') {
     if (state.error?.status === 404) return <BackToGroupsScreen title={INVITE_NOT_FOUND} />;
+    if (state.error?.status === 410) return <BackToGroupsScreen title={INVITE_EXPIRED} />;
+    if (state.error?.status === 403 && state.error.code === 'movienight_banned') {
+      return <BackToGroupsScreen title={BANNED} />;
+    }
     return <LoadErrorScreen onRetry={reload} />;
   }
   return <JoinView code={code} preview={state.data} onBlocked={setBlocked} />;

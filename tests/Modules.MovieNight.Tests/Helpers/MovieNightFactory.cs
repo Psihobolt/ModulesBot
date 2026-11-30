@@ -31,6 +31,9 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
     /// <summary>Bot:PublicUrl; null = не задан (нет WebAppUrl, BotSetupService ничего не делает).</summary>
     public string? PublicUrl { get; init; }
 
+    /// <summary>MovieNight:InviteLifetime (011 AC-11); null = не задан (по умолчанию 00:10:00).</summary>
+    public string? InviteLifetime { get; init; }
+
     public FakeClock Clock { get; } = new();
 
     /// <summary>Подмена primary handler именованного HttpClient "telegram": запись и фейковые ответы Bot API.</summary>
@@ -53,6 +56,15 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
         return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    public void Exec(string sql)
+    {
+        using var connection = new SqliteConnection(ConnectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
     public string? ScalarString(string sql)
     {
         using var connection = new SqliteConnection(ConnectionString);
@@ -72,6 +84,7 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
         if (Username is not null) builder.UseSetting("Bot:Username", Username);
         if (MiniAppShortName is not null) builder.UseSetting("Bot:MiniAppShortName", MiniAppShortName);
         if (PublicUrl is not null) builder.UseSetting("Bot:PublicUrl", PublicUrl);
+        if (InviteLifetime is not null) builder.UseSetting("MovieNight:InviteLifetime", InviteLifetime);
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();
@@ -168,14 +181,46 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
         return await ApiCall.JsonAsync(response);
     }
 
-    /// <summary>Группа: владелец + остальные вступают по порядку. Возвращает (id, code).</summary>
+    /// <summary>011 AC-3: POST /groups/{id}/invites от имени участника; ожидает 200, возвращает InviteLinkDto.</summary>
+    public async Task<JsonElement> CreateInviteAsync(long user, string groupId)
+    {
+        var response = await PostAsync(user, $"/api/movienight/groups/{groupId}/invites");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        return await ApiCall.JsonAsync(response);
+    }
+
+    public async Task<string> InviteCodeAsync(long user, string groupId) =>
+        (await CreateInviteAsync(user, groupId)).GetProperty("code").GetString()!;
+
+    /// <summary>
+    /// Группа создаётся, владелец создаёт ссылку, остальные вступают по порядку. Возвращает (id, code).
+    /// Если ссылки отключены (нет Bot:Username, 503) — code = "", участники добавляются прямой вставкой в БД.
+    /// </summary>
     public async Task<(string Id, string Code)> GroupWithAsync(string name, long owner, params long[] members)
     {
         var g = await CreateGroupAsync(owner, name);
         var id = g.GetProperty("id").GetString()!;
-        var code = g.GetProperty("invite").GetProperty("code").GetString()!;
+        var response = await PostAsync(owner, $"/api/movienight/groups/{id}/invites");
+        if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
+        {
+            var joinedAt = Clock.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFFzzz", System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var m in members)
+                Exec($"INSERT INTO movienight_group_members (GroupId, UserId, JoinedAt) VALUES ('{id.ToUpperInvariant()}', {m}, '{joinedAt}')");
+            return (id, string.Empty);
+        }
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var code = (await ApiCall.JsonAsync(response)).GetProperty("code").GetString()!;
         foreach (var m in members) await JoinAsync(m, code);
         return (id, code);
+    }
+
+    /// <summary>Новая группа владельца + её ссылка (для тестов вступления). Возвращает (id, code).</summary>
+    public async Task<(string Id, string Code)> NewGroupWithCodeAsync(long owner, string name = "Группа")
+    {
+        var g = await CreateGroupAsync(owner, name);
+        var id = g.GetProperty("id").GetString()!;
+        return (id, await InviteCodeAsync(owner, id));
     }
 
     public static long[] MemberIds(JsonElement group) =>

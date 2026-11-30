@@ -10,6 +10,10 @@ internal sealed class MovieNightDbContext(DbContextOptions<MovieNightDbContext> 
 
     public DbSet<GroupMember> Members => Set<GroupMember>();
 
+    public DbSet<Invite> Invites => Set<Invite>();
+
+    public DbSet<GroupBan> Bans => Set<GroupBan>();
+
     public DbSet<RevokedInviteCode> RevokedInviteCodes => Set<RevokedInviteCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -20,8 +24,20 @@ internal sealed class MovieNightDbContext(DbContextOptions<MovieNightDbContext> 
             entity.HasKey(g => g.Id);
             entity.Property(g => g.Id).ValueGeneratedNever();
             entity.Property(g => g.Name).IsRequired();
-            entity.Property(g => g.InviteCode).IsRequired();
-            entity.HasIndex(g => g.InviteCode).IsUnique();
+        });
+
+        modelBuilder.Entity<Invite>(entity =>
+        {
+            entity.ToTable("movienight_invites");
+            entity.HasKey(i => i.Code);
+            entity.Property(i => i.Code).ValueGeneratedNever();
+            entity.HasIndex(i => i.GroupId);
+        });
+
+        modelBuilder.Entity<GroupBan>(entity =>
+        {
+            entity.ToTable("movienight_group_bans");
+            entity.HasKey(b => new { b.GroupId, b.UserId });
         });
 
         modelBuilder.Entity<GroupMember>(entity =>

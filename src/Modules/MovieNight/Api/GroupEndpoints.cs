@@ -53,11 +53,11 @@ internal static class GroupEndpoints
                 return Results.Ok(ToDto(await service.RenameAsync(userId, id, request.Name, ct), userId));
             }));
 
-        groups.MapPost("/{id:guid}/invite", (Guid id, HttpContext http, IGroupService service, CancellationToken ct) =>
+        groups.MapPost("/{id:guid}/invites", (Guid id, HttpContext http, IGroupService service, CancellationToken ct) =>
             Run(async () =>
             {
-                var invite = await service.RegenerateInviteAsync(http.GetTelegramUserId(), id, ct);
-                return Results.Ok(new InviteDto(invite.Code, invite.MiniAppLink, invite.BotLink));
+                var invite = await service.CreateInviteAsync(http.GetTelegramUserId(), id, ct);
+                return Results.Ok(new InviteLinkDto(invite.Code, invite.MiniAppLink, invite.BotLink, invite.ExpiresAt));
             }));
 
         groups.MapDelete("/{id:guid}/members/{userId:long}", (Guid id, long userId, HttpContext http, IGroupService service, CancellationToken ct) =>
@@ -120,6 +120,15 @@ internal static class GroupEndpoints
             "movienight_invite_not_found", "Приглашение недействительно или группа больше не существует."),
         GroupError.GroupLimit => ApiErrors.Problem(
             StatusCodes.Status409Conflict, "movienight_group_limit", "Можно состоять не больше чем в 20 группах."),
+        GroupError.InviteExpired => ApiErrors.Problem(
+            StatusCodes.Status410Gone,
+            "movienight_invite_expired",
+            "Срок действия ссылки истёк. Попросите участника группы прислать новую."),
+        GroupError.Banned => ApiErrors.Forbidden(
+            "movienight_banned",
+            "Вас исключили из этой группы. Вернуться можно только по ссылке от владельца группы."),
+        GroupError.InvitesDisabled => ApiErrors.Problem(
+            StatusCodes.Status503ServiceUnavailable, "movienight_invites_disabled", "Ссылка-приглашение недоступна."),
         _ => throw new ArgumentOutOfRangeException(nameof(error)),
     };
 
@@ -163,5 +172,5 @@ internal static class GroupEndpoints
         group.OwnerId == userId,
         group.Members.Select(m => new MemberDto(
             m.UserId, m.DisplayName, m.Username, m.Position, m.JoinedAt, m.UserId == userId, m.IsOwner)).ToList(),
-        new InviteDto(group.InviteCode, group.MiniAppLink, group.BotLink));
+        new GroupInvitesDto(group.InvitesEnabled, (int)group.InviteLifetime.TotalMinutes));
 }

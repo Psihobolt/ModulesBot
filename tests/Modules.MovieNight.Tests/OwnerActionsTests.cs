@@ -32,16 +32,16 @@ public class OwnerActionsTests
         var calls = new[]
         {
             await f.PutAsync(2, $"/api/movienight/groups/{id}/name", MovieNightFactory.NameBody("Новое")),
-            await f.PostAsync(2, $"/api/movienight/groups/{id}/invite"),
             await f.DeleteAsync(2, $"/api/movienight/groups/{id}/members/3"),
         };
 
         foreach (var r in calls) await MovieNightFactory.AssertGroupProblemAsync(r, 403, "movienight_not_owner", NotOwnerTitle);
         var g = await f.GetGroupAsync(1, id);
         Assert.Equal("Мы с Петей", g.GetProperty("name").GetString());
-        Assert.Equal(code, g.GetProperty("invite").GetProperty("code").GetString());
         Assert.Equal([1L, 2L, 3L], MovieNightFactory.MemberIds(g));
-        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
+        // 011: исключение запрещено не-владельцу — бан-лист пуст, код не менялся.
+        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_group_bans"));
+        Assert.Equal(1, f.Scalar($"SELECT COUNT(*) FROM movienight_invites WHERE Code = '{code}'"));
         Assert.Empty(f.Sender.Sent);
     }
 
@@ -52,7 +52,7 @@ public class OwnerActionsTests
         await using var disposeF = f;
 
         var r1 = await f.PutAsync(4, $"/api/movienight/groups/{id}/name", MovieNightFactory.NameBody("Новое"));
-        var r2 = await f.PostAsync(4, $"/api/movienight/groups/{id}/invite");
+        var r2 = await f.PostAsync(4, $"/api/movienight/groups/{id}/invites");
         var r3 = await f.DeleteAsync(4, $"/api/movienight/groups/{id}/members/2");
 
         foreach (var r in new[] { r1, r2, r3 })
@@ -172,49 +172,6 @@ public class OwnerActionsTests
         Assert.Equal("Мы с Петей", f.ScalarString("SELECT Name FROM movienight_groups"));
     }
 
-    // ---------------- AC-11 ----------------
-
-    [Fact]
-    public async Task AC11_OwnerRegeneratesInvite_NewCodeLinksOldRevokedAndStopsWorking()
-    {
-        var (f, id, oldCode) = await Setup(2);
-        await using var disposeF = f;
-        Assert.Equal("OLDcode123", oldCode);
-        f.Codes.Enqueue("NEWcode123");
-
-        var response = await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var invite = await ApiCall.JsonAsync(response);
-        Assert.Equal("NEWcode123", invite.GetProperty("code").GetString());
-        Assert.Equal("https://t.me/MovieNightBot/app?startapp=movienight_join_NEWcode123", invite.GetProperty("miniAppLink").GetString());
-        Assert.Equal("https://t.me/MovieNightBot?start=movienight_join_NEWcode123", invite.GetProperty("botLink").GetString());
-        Assert.Equal(1, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes WHERE Code = 'OLDcode123'"));
-        Assert.Equal("OLDcode123", f.ScalarString("SELECT Code FROM movienight_revoked_invite_codes"));
-        await MovieNightFactory.AssertGroupProblemAsync(await f.GetAsync(4, "/api/movienight/invites/OLDcode123"),
-            404, "movienight_invite_not_found", "Приглашение недействительно или группа больше не существует.");
-        await MovieNightFactory.AssertGroupProblemAsync(await f.PostAsync(4, "/api/movienight/invites/OLDcode123/join"),
-            404, "movienight_invite_not_found", "Приглашение недействительно или группа больше не существует.");
-        Assert.Equal(0, f.Scalar("SELECT COUNT(*) FROM movienight_group_members WHERE UserId <> 1 AND UserId <> 2"));
-        Assert.Equal(HttpStatusCode.OK, (await f.GetAsync(4, "/api/movienight/invites/NEWcode123")).StatusCode);
-        Assert.Equal("NEWcode123", (await f.GetGroupAsync(2, id)).GetProperty("invite").GetProperty("code").GetString());
-        Assert.Empty(f.Sender.Sent);
-    }
-
-    [Fact]
-    public async Task AC11_RegenerateTwice_BothOldCodesRevoked()
-    {
-        var (f, id, _) = await Setup();
-        await using var disposeF = f;
-        f.Codes.Enqueue("NEWcode123", "NEWcode456");
-
-        await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
-        await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
-
-        Assert.Equal(2, f.Scalar("SELECT COUNT(*) FROM movienight_revoked_invite_codes"));
-        Assert.Equal("NEWcode456", f.ScalarString("SELECT InviteCode FROM movienight_groups"));
-    }
-
     // ---------------- AC-12 ----------------
 
     [Fact]
@@ -233,7 +190,7 @@ public class OwnerActionsTests
             404, "movienight_group_not_found", "Группа не найдена.");
         var list = await ApiCall.JsonAsync(await f.GetAsync(3, "/api/movienight/groups"));
         Assert.Equal(0, list.GetArrayLength());
-        Assert.Equal(["Вас исключили из группы «Мы с Петей»."], f.Sender.TextsTo(3));
+        Assert.Equal([BotDriver.RemovedText("Мы с Петей")], f.Sender.TextsTo(3));
         Assert.Equal(["Вася больше не в группе «Мы с Петей»."], f.Sender.TextsTo(2));
         Assert.Empty(f.Sender.TextsTo(1));
         Assert.Equal(2, f.Sender.Sent.Count);
@@ -316,34 +273,5 @@ public class OwnerActionsTests
         Assert.Equal([1L, 2L], ids);
     }
 
-    // ---------------- AC-14 ----------------
-
-    [Fact]
-    public async Task AC14_RemovedMemberUsesSameLinkAgain_JoinsAsLastAndOwnerUnchanged()
-    {
-        var (f, id, code) = await Setup(2, 3);
-        await using var disposeF = f;
-        await f.DeleteAsync(1, $"/api/movienight/groups/{id}/members/2");
-
-        var result = await f.JoinAsync(2, code);
-
-        Assert.True(result.GetProperty("joined").GetBoolean());
-        var g = await f.GetGroupAsync(2, id);
-        Assert.Equal([1L, 3L, 2L], MovieNightFactory.MemberIds(g));
-        Assert.Equal(1, g.GetProperty("ownerId").GetInt64());
-        Assert.False(g.GetProperty("isOwner").GetBoolean());
-    }
-
-    [Fact]
-    public async Task AC14_RemovedMemberAfterLinkRegeneration_CannotJoinByOldLink()
-    {
-        var (f, id, code) = await Setup(2);
-        await using var disposeF = f;
-        await f.DeleteAsync(1, $"/api/movienight/groups/{id}/members/2");
-        await f.PostAsync(1, $"/api/movienight/groups/{id}/invite");
-
-        var response = await f.PostAsync(2, $"/api/movienight/invites/{code}/join");
-
-        await ApiCall.AssertProblemAsync(response, 404, "movienight_invite_not_found");
-    }
+    // ---------------- AC-14 (004) заменён 011 AC-8/AC-9: см. BanAndExpiryTests ----------------
 }

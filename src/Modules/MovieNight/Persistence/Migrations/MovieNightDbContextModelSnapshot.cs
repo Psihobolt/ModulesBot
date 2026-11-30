@@ -28,10 +28,6 @@ namespace Modules.MovieNight.Persistence.Migrations
                     b.Property<long>("CreatedBy")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("InviteCode")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -41,10 +37,26 @@ namespace Modules.MovieNight.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("InviteCode")
-                        .IsUnique();
-
                     b.ToTable("movienight_groups", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.MovieNight.Domain.GroupBan", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("BannedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("BannedBy")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GroupId", "UserId");
+
+                    b.ToTable("movienight_group_bans", (string)null);
                 });
 
             modelBuilder.Entity("Modules.MovieNight.Domain.GroupMember", b =>
@@ -70,6 +82,33 @@ namespace Modules.MovieNight.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("movienight_group_members", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.MovieNight.Domain.Invite", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("CreatedBy")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("ExpiredNoticeAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("movienight_invites", (string)null);
                 });
 
             modelBuilder.Entity("Modules.MovieNight.Domain.RevokedInviteCode", b =>

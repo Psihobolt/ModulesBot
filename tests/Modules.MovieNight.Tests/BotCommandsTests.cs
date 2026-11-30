@@ -360,7 +360,7 @@ public class BotCommandsTests
     {
         var (f, id) = await Setup([2]);
         await using var _ = f;
-        var code = (await f.GetGroupAsync(1, id)).GetProperty("invite").GetProperty("code").GetString()!;
+        var code = await f.InviteCodeAsync(1, id);
         await f.Click(1, $"movienight:rename:{id}");
         await f.PostAsync(1, $"/api/movienight/groups/{id}/leave");     // владение уходит к Пете
         await f.JoinAsync(1, code);                                       // Аня снова участник, но не владелец

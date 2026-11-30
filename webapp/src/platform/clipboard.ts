@@ -33,7 +33,7 @@ function legacyCopy(text: string): boolean {
   }
 }
 
-export async function copyText(text: string): Promise<boolean> {
+async function copyString(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
       await navigator.clipboard.writeText(text);
@@ -43,4 +43,44 @@ export async function copyText(text: string): Promise<boolean> {
     // переходим к запасному способу
   }
   return legacyCopy(text);
+}
+
+/**
+ * Для промиса `clipboard.write` с `ClipboardItem` вызывается синхронно, до любого await: так сохраняется
+ * transient user activation (Safari/iOS WebView), даже если текст приходит с сервера.
+ */
+export async function copyText(text: string | Promise<string>): Promise<boolean> {
+  if (typeof text === 'string') return copyString(text);
+
+  let written: Promise<void> | null = null;
+  try {
+    if (
+      typeof ClipboardItem !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.clipboard?.write === 'function'
+    ) {
+      const blob = Promise.resolve(text).then((t) => new Blob([t], { type: 'text/plain' }));
+      blob.catch(() => {}); // отказ учитывается ниже; не оставляем необработанный промис
+      written = navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      written.catch(() => {});
+    }
+  } catch {
+    written = null;
+  }
+
+  let value: string;
+  try {
+    value = await text;
+  } catch {
+    return false;
+  }
+  if (written) {
+    try {
+      await written;
+      return true;
+    } catch {
+      // переходим к цепочке writeText -> execCommand
+    }
+  }
+  return copyString(value);
 }

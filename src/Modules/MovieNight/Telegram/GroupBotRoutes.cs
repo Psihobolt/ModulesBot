@@ -26,8 +26,8 @@ internal static class GroupBotRoutes
         bot.MapCallback("leave", WithGroup(LeaveAsync));
         bot.MapCallback("leaveok", WithGroup(LeaveOkAsync));
         bot.MapCallback("rename", WithGroup(RenameAsync));
-        bot.MapCallback("newlink", WithGroup(NewLinkAsync));
-        bot.MapCallback("newlinkok", WithGroup(NewLinkOkAsync));
+        bot.MapCallback("newlink", WithGroup(NewLinkObsoleteAsync));
+        bot.MapCallback("newlinkok", WithGroup(NewLinkObsoleteAsync));
         bot.MapCallback("members", WithGroup(MembersAsync));
         bot.MapCallback("kick", WithGroup(KickAsync));
         bot.MapCallback("kickok", WithGroup(KickOkAsync));
@@ -235,14 +235,28 @@ internal static class GroupBotRoutes
 
     private static async Task InviteAsync(BotCallbackContext ctx, Guid id, string rest)
     {
-        var group = await Groups(ctx).GetAsync(ctx.From.Id, id, ctx.CancellationToken);
-        if (group.MiniAppLink is null || group.BotLink is null)
+        var service = Groups(ctx);
+        var group = await service.GetAsync(ctx.From.Id, id, ctx.CancellationToken);
+        if (!group.InvitesEnabled)
         {
             await ctx.AnswerAsync(GroupBotTexts.InviteUnavailable, showAlert: true);
             return;
         }
 
-        await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Invite(group), GroupBotKeyboards.Invite(group)));
+        InviteLink link;
+        try
+        {
+            link = await service.CreateInviteAsync(ctx.From.Id, id, ctx.CancellationToken);
+        }
+        catch (GroupException e) when (e.Error == GroupError.InvitesDisabled)
+        {
+            await ctx.AnswerAsync(GroupBotTexts.InviteUnavailable, showAlert: true);
+            return;
+        }
+
+        await ctx.ReplyAsync(new OutgoingMessage(
+            GroupBotTexts.Invite(group.Name, link, group.InviteLifetime),
+            GroupBotKeyboards.Invite(group.Name, link)));
     }
 
     private static async Task LeaveAsync(BotCallbackContext ctx, Guid id, string rest)
@@ -279,37 +293,12 @@ internal static class GroupBotRoutes
         await Conversation(ctx).ExpectReplyAsync(ctx.From.Id, Module, "rename", id.ToString("D"), ctx.CancellationToken);
     }
 
-    private static async Task NewLinkAsync(BotCallbackContext ctx, Guid id, string rest)
+    // Колбэки из старых сообщений: перевыпуска больше нет (011 AC-20), код не создаётся.
+    private static async Task NewLinkObsoleteAsync(BotCallbackContext ctx, Guid id, string rest)
     {
-        if (await OwnedAsync(ctx, id) is null)
-        {
-            return;
-        }
-
-        await ctx.EditAsync(new OutgoingMessage(
-            GroupBotTexts.NewLinkConfirm,
-            GroupBotKeyboards.Confirm(
-                GroupBotTexts.NewLinkYesButton,
-                GroupBotKeyboards.GroupData("newlinkok", id),
-                GroupBotKeyboards.GroupData("g", id))));
-    }
-
-    private static async Task NewLinkOkAsync(BotCallbackContext ctx, Guid id, string rest)
-    {
-        if (await OwnedAsync(ctx, id) is null)
-        {
-            return;
-        }
-
-        var service = Groups(ctx);
-        await service.RegenerateInviteAsync(ctx.From.Id, id, ctx.CancellationToken);
-        var group = await service.GetAsync(ctx.From.Id, id, ctx.CancellationToken);
+        var group = await Groups(ctx).GetAsync(ctx.From.Id, id, ctx.CancellationToken);
+        await ctx.AnswerAsync(GroupBotTexts.NewLinkObsolete, showAlert: true);
         await ctx.EditAsync(CardMessage(ctx, group));
-        await ctx.AnswerAsync(GroupBotTexts.NewLinkCreated);
-        if (group.MiniAppLink is not null && group.BotLink is not null)
-        {
-            await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Invite(group), GroupBotKeyboards.Invite(group)));
-        }
     }
 
     private static async Task MembersAsync(BotCallbackContext ctx, Guid id, string rest)
@@ -394,6 +383,14 @@ internal static class GroupBotRoutes
         {
             await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.InviteInvalid));
         }
+        catch (GroupException e) when (e.Error == GroupError.InviteExpired)
+        {
+            await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.InviteExpired));
+        }
+        catch (GroupException e) when (e.Error == GroupError.Banned)
+        {
+            await ctx.ReplyAsync(new OutgoingMessage(GroupBotTexts.Banned));
+        }
     }
 
     private static async Task JoinAsync(BotCallbackContext ctx)
@@ -406,6 +403,14 @@ internal static class GroupBotRoutes
         catch (GroupException e) when (e.Error == GroupError.InviteNotFound)
         {
             await ctx.EditAsync(new OutgoingMessage(GroupBotTexts.InviteInvalid));
+        }
+        catch (GroupException e) when (e.Error == GroupError.InviteExpired)
+        {
+            await ctx.EditAsync(new OutgoingMessage(GroupBotTexts.InviteExpired));
+        }
+        catch (GroupException e) when (e.Error == GroupError.Banned)
+        {
+            await ctx.EditAsync(new OutgoingMessage(GroupBotTexts.Banned));
         }
         catch (GroupException e) when (e.Error == GroupError.GroupLimit)
         {

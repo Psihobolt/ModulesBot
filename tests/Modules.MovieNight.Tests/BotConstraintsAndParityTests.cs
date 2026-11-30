@@ -59,7 +59,7 @@ public class BotConstraintsAndParityTests
         var screens = new List<OutgoingMessage>();
         foreach (var data in new[]
                  {
-                     "groups", $"g:{id}", $"members:{id}", $"kick:{id}:{seq}", $"leave:{id}", $"newlink:{id}",
+                     "groups", $"g:{id}", $"members:{id}", $"kick:{id}:{seq}", $"leave:{id}", $"newlink:{id}", $"newlinkok:{id}",
                  })
         {
             screens.Add((await f.Click(1, "movienight:" + data)).Edit.Message);
@@ -117,7 +117,8 @@ public class BotConstraintsAndParityTests
         new("Вступить по ссылке", ["start", "cb:join", "cb:nojoin"], ["AC15_", "AC16_"], ["AC27:", "AC28:"]),
         new("Выйти (с передачей владения)", ["cb:leave", "cb:leaveok"], ["AC14_"], ["AC25:", "AC26:"]),
         new("Переименовать", ["cb:rename", "reply:rename"], ["AC11_"], ["AC29:"]),
-        new("Перевыпустить ссылку", ["cb:newlink", "cb:newlinkok"], ["AC12_"], ["AC26:"]),
+        // 011 AC-20: «Новая ссылка» убрана из карточки и Mini App; колбэки остаются для старых сообщений.
+        new("Устаревшая «Новая ссылка»", ["cb:newlink", "cb:newlinkok"], ["AC12_"], []),
         new("Исключить участника", ["cb:members", "cb:kick", "cb:kickok"], ["AC13_", "AC13a_"], ["AC26:"]),
     ];
 

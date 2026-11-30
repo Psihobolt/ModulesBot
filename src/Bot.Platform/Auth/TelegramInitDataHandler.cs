@@ -28,7 +28,9 @@ internal sealed class TelegramInitDataHandler(
         var header = Request.Headers.Authorization.ToString();
         if (string.IsNullOrEmpty(header))
         {
-            return Task.FromResult(Reject(InitDataError.Missing));
+            // Нет заголовка — аутентификация не выполнялась (NoResult), а не отказ: базовый класс пишет это на Debug.
+            // Challenge от RequireAuthorization по-прежнему отвечает 401 auth_missing (ErrorKey не задан).
+            return Task.FromResult(AuthenticateResult.NoResult());
         }
 
         if (header.Length > InitDataValidator.MaxLength + Prefix.Length
@@ -71,12 +73,7 @@ internal sealed class TelegramInitDataHandler(
     private AuthenticateResult Reject(InitDataError error)
     {
         Context.Items[TelegramInitDataDefaults.ErrorKey] = error;
-        // Анонимные запросы (/health, статика) приходят без заголовка — это не событие. Остальное — без секретов.
-        if (error != InitDataError.Missing)
-        {
-            Logger.LogInformation("initData rejected: {Reason}", error);
-        }
-
+        Logger.LogInformation("initData rejected: {Reason}", error);
         return AuthenticateResult.Fail(error.ToString());
     }
 }
