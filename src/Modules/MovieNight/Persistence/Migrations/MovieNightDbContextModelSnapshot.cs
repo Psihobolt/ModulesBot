@@ -17,6 +17,31 @@ namespace Modules.MovieNight.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("Modules.MovieNight.Domain.CollectionEntry", b =>
+                {
+                    b.Property<long>("Seq")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Seq");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "TitleId")
+                        .IsUnique();
+
+                    b.ToTable("movienight_collection_entries", (string)null);
+                });
+
             modelBuilder.Entity("Modules.MovieNight.Domain.Group", b =>
                 {
                     b.Property<Guid>("Id")
@@ -111,6 +136,30 @@ namespace Modules.MovieNight.Persistence.Migrations
                     b.ToTable("movienight_invites", (string)null);
                 });
 
+            modelBuilder.Entity("Modules.MovieNight.Domain.PosterImage", b =>
+                {
+                    b.Property<string>("Size")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("File")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Size", "File");
+
+                    b.ToTable("movienight_posters", (string)null);
+                });
+
             modelBuilder.Entity("Modules.MovieNight.Domain.RevokedInviteCode", b =>
                 {
                     b.Property<string>("Code")
@@ -125,6 +174,98 @@ namespace Modules.MovieNight.Persistence.Migrations
                     b.HasKey("Code");
 
                     b.ToTable("movienight_revoked_invite_codes", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.MovieNight.Domain.SearchCacheEntry", b =>
+                {
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Query")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CachedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Source", "Query");
+
+                    b.ToTable("movienight_search_cache", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.MovieNight.Domain.Title", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EpisodeRuntimeMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ImdbId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Overview")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PosterFile")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RuntimeMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeasonCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TmdbId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImdbId")
+                        .IsUnique()
+                        .HasFilter("\"ImdbId\" IS NOT NULL");
+
+                    b.HasIndex("Kind", "TmdbId")
+                        .IsUnique()
+                        .HasFilter("\"TmdbId\" IS NOT NULL");
+
+                    b.ToTable("movienight_titles", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.MovieNight.Domain.TitleGenre", b =>
+                {
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TitleId", "Position");
+
+                    b.ToTable("movienight_title_genres", (string)null);
                 });
 #pragma warning restore 612, 618
         }

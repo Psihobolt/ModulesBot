@@ -78,6 +78,7 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 | `Bot:SetupOnStartup` | нет | user-secrets / переменная `Bot__SetupOnStartup` | нет |
 | `Bot:ReplyTimeout` | нет | user-secrets / переменная `Bot__ReplyTimeout` | нет |
 | `MovieNight:InviteLifetime` | нет | user-secrets / переменная `MovieNight__InviteLifetime` | нет |
+| `MovieNight:Tmdb:AccessToken` | да | user-secrets / переменная `MovieNight__Tmdb__AccessToken` | да (`MovieNight__Tmdb__AccessToken`) |
 | `WebApp:DistPath` | нет | переменная `WebApp__DistPath` (по умолчанию `webapp/dist`) | да (`WebApp__DistPath`) |
 | `ConnectionStrings:Default` | нет | переменная `ConnectionStrings__Default` (по умолчанию `data/bot.db`) | да (`ConnectionStrings__Default`) |
 | `CONTEXT7_API_KEY` | да | переменная окружения или `.claude/settings.local.json` (`env.CONTEXT7_API_KEY`); только для разработки агентами | нет |
@@ -131,6 +132,13 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 false`: на экране группы вместо кнопок текст «Ссылка-приглашение недоступна», а при старте в журнале предупреждение);
 желательно задать и `Bot:MiniAppShortName` (см. раздел ниже). Уведомления («Петя теперь в группе…») получают только пользователи, открывавшие
 Mini App или писавшие боту.
+
+Этап 2 (часть 1): каталог и «Моя коллекция» (API и Mini App). Поиск по названию и добавление по ссылке TMDB/IMDb,
+карточка тайтла, коллекция пользователя с защитой от дубликатов; данные TMDB и постеры хранятся в нашей БД (кэш поиска —
+сутки), постеры отдаются через сервер с авторизацией initData. Нужен `MovieNight:Tmdb:AccessToken` — «API Read Access
+Token» TMDB (аккаунт TMDB → Settings → API → «API Read Access Token»); без него Host стартует, а поиск отвечает
+«Поиск фильмов не настроен» (в журнале при старте предупреждение). Заданное значение другого вида — Host не стартует.
+Атрибуция: «Данные о фильмах — TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.»
 
 ## Ссылки на бота и Mini App (`Bot:Username`, `Bot:MiniAppShortName`)
 Нужны для ссылок-приглашений (`IDeepLinks`); без `Bot:Username` ссылки не строятся (`null`), Host стартует как обычно.

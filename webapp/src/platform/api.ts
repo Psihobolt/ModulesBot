@@ -81,7 +81,44 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   throw new ApiError(response.status, 'unknown', response.statusText || 'Request failed');
 }
 
+async function throwProblem(response: Response): Promise<never> {
+  let problem: unknown;
+  try {
+    problem = await response.json();
+  } catch {
+    problem = undefined;
+  }
+  if (isProblem(problem)) {
+    throw new ApiError(
+      response.status,
+      problem.code,
+      problem.title ?? (response.statusText || 'Request failed'),
+      problem.errors,
+    );
+  }
+  throw new ApiError(response.status, 'unknown', response.statusText || 'Request failed');
+}
+
+async function getBlob(path: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: 'GET',
+      headers: { Accept: 'image/*', Authorization: `tma ${telegram.initData()}` },
+    });
+  } catch {
+    throw new ApiError(0, 'network_error', 'Network error');
+  }
+  if (!response.ok) return throwProblem(response);
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiError(response.status, 'unknown', response.statusText || 'Invalid response');
+  }
+}
+
 export const api = {
+  getBlob,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),

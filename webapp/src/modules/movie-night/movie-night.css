@@ -107,3 +107,54 @@
   user-select: all;
   -webkit-user-select: all;
 }
+
+.mn-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.mn-title-row__text {
+  min-width: 0;
+}
+
+.mn-poster {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--tg-theme-bg-color);
+  color: var(--tg-theme-hint-color);
+  font-size: 12px;
+  text-align: center;
+}
+
+.mn-poster--w154 {
+  width: 46px;
+  height: 69px;
+}
+
+.mn-poster--w342 {
+  width: 171px;
+  height: 256px;
+}
+
+.mn-card__poster {
+  display: flex;
+  justify-content: center;
+}
+
+.mn-card__overview {
+  margin: 0;
+  color: var(--tg-theme-text-color);
+  white-space: pre-line;
+}
+
+.mn-attribution {
+  margin: auto 0 0;
+  color: var(--tg-theme-hint-color);
+  font-size: 12px;
+}

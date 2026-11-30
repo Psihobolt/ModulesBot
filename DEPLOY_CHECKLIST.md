@@ -83,6 +83,16 @@ Forwarded headers и HTTPS-редирект в приложении не нуж�
   ```bash
   sudo systemctl restart multibot
   ```
+- [ ] Ключ TMDB (поиск фильмов и сериалов, MovieNight): `MovieNight__Tmdb__AccessToken=<токен TMDB: API Read Access Token>`
+  (аккаунт TMDB → Settings → API → «API Read Access Token»). Без него Host стартует, но поиск отвечает «Поиск фильмов не
+  настроен», а в журнале при старте предупреждение `MovieNight:Tmdb:AccessToken is not set`. Уже работающий сервер:
+  добавить ключ в `/etc/multibot/multibot.env`, затем перезапустить:
+  ```bash
+  sudo nano /etc/multibot/multibot.env
+  ```
+  ```bash
+  sudo systemctl restart multibot
+  ```
 - [ ] systemd-юнит `/etc/systemd/system/multibot.service`:
   ```ini
   [Unit]
@@ -287,6 +297,8 @@ Forwarded headers и HTTPS-редирект в приложении не нуж�
   `pending_update_count` близок к 0, `last_error_message` отсутствует.
 - [ ] Ссылка-приглашение: на экране группы видна ссылка `https://t.me/…?startapp=movienight_join_…`, по ней открывается
   экран «Приглашение в группу».
+- [ ] Поиск фильмов: в Mini App «Моя коллекция» → «Добавить» → «матрица» возвращает результаты с постерами; в журнале
+  нет предупреждения `MovieNight:Tmdb:AccessToken is not set`.
 - [ ] БД создана: `sudo ls -la /var/lib/multibot` показывает `bot.db`.
 - [ ] Ссылка Mini App в BotFather: `/newapp` (или Bot Settings → Menu Button) → URL `https://bot-test.example.com`.
 - [ ] Пройден [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md) (раздел «Подготовка» на сервере уже выполнен).
