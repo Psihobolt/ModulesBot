@@ -17,7 +17,8 @@ public class EnvTemplateTests
         ["ConnectionStrings__Default"] = "Data Source=/var/lib/multibot/bot.db",
     };
 
-    private static readonly string[] SecretKeys = ["Bot__Token", "Bot__WebhookSecret"];
+    // 012 AC-1/AC-27: токен TMDB — секрет, в шаблоне только заглушка <…>.
+    private static readonly string[] SecretKeys = ["Bot__Token", "Bot__WebhookSecret", "MovieNight__Tmdb__AccessToken"];
 
     // 010 AC-2: имя бота — не секрет и не значение по умолчанию, а заглушка <…>, которую нужно заменить.
     private static readonly string[] PlaceholderKeys = ["Bot__Username"];
@@ -196,6 +197,65 @@ public class EnvTemplateTests
         var section4 = s4end > s4 ? text[s4..s4end] : text[s4..];
         Assert.Contains("startapp=movienight_join_", section4);
         Assert.Contains("Приглашение в группу", section4);
+    }
+
+    // ---------- 012 AC-1 / AC-27 / BE-6: токен TMDB ----------
+
+    [Fact]
+    public void S012_AC27_TmdbAccessToken_IsInTemplateAsPlaceholderWithExactText()
+    {
+        var t = ReadTemplate();
+        Assert.True(t.TryGetValue("MovieNight__Tmdb__AccessToken", out var v), "Нет ключа MovieNight__Tmdb__AccessToken.");
+        AssertPlaceholder("MovieNight__Tmdb__AccessToken", v);
+        Assert.Equal("<токен TMDB: API Read Access Token>", v);
+    }
+
+    [Fact]
+    public void S012_AC27_TmdbAccessToken_IsSecretInReadmeAndServerColumnYesWithEnvName()
+    {
+        var readme = File.ReadAllText(Path.Combine(GitRepo.Root, "README.md"));
+        var row = readme.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith("| `MovieNight:Tmdb:AccessToken`", StringComparison.Ordinal));
+        Assert.NotNull(row);
+        var cells = row.Trim().Trim('|').Split('|').Select(c => c.Trim()).ToArray();
+        Assert.Equal("да", cells[1]); // колонка «Секрет»
+        Assert.Contains("да (`MovieNight__Tmdb__AccessToken`)", row);
+        Assert.Contains("MovieNight__Tmdb__AccessToken", ReadReadmeServerKeys());
+    }
+
+    [Fact]
+    public void S012_AC27_Readme_MentionsTmdbAttributionAndWhereToGetToken()
+    {
+        var readme = File.ReadAllText(Path.Combine(GitRepo.Root, "README.md"));
+        Assert.Contains("API Read Access Token", readme);
+        Assert.Contains("TMDB", readme);
+        Assert.Contains("This product uses the TMDB API but is not endorsed or certified by TMDB", readme);
+    }
+
+    [Fact]
+    public void S012_AC27_Checklist_HasTmdbTokenForRunningServerRestartAndSearchVerification()
+    {
+        var text = File.ReadAllText(Path.Combine(GitRepo.Root, "DEPLOY_CHECKLIST.md"));
+        var lines = text.Split('\n');
+
+        // Пункт чек-листа (от строки с ключом до следующего «- [ ]» или заголовка) — про уже работающий сервер.
+        var start = Array.FindIndex(lines, l => l.Contains("MovieNight__Tmdb__AccessToken", StringComparison.Ordinal) && l.TrimStart().StartsWith("- [ ]", StringComparison.Ordinal));
+        Assert.True(start >= 0, "В DEPLOY_CHECKLIST нет пункта «- [ ]» с ключом MovieNight__Tmdb__AccessToken.");
+        var item = new List<string> { lines[start] };
+        for (var i = start + 1; i < lines.Length && !lines[i].TrimStart().StartsWith("- [ ]", StringComparison.Ordinal) && !lines[i].StartsWith('#'); i++)
+        {
+            item.Add(lines[i]);
+        }
+
+        var itemText = string.Join("\n", item);
+        Assert.Contains("/etc/multibot/multibot.env", itemText);
+        Assert.Contains("sudo systemctl restart multibot", itemText);
+
+        var s4 = text.IndexOf("## 4. Проверка после запуска", StringComparison.Ordinal);
+        Assert.True(s4 >= 0, "Не найден раздел «4. Проверка после запуска».");
+        var s4end = text.IndexOf("\n## ", s4 + 5, StringComparison.Ordinal);
+        var section4 = s4end > s4 ? text[s4..s4end] : text[s4..];
+        Assert.Contains("матрица", section4, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Добавить", section4);
     }
 
     // Сообщение при падении не содержит значения (AC-5): только имя ключа.

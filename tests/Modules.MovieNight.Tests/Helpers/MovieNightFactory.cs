@@ -8,9 +8,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Modules.MovieNight.Application;
+using Modules.MovieNight.Domain;
 
 namespace Modules.MovieNight.Tests.Helpers;
 
@@ -33,6 +35,26 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
 
     /// <summary>MovieNight:InviteLifetime (011 AC-11); null = не задан (по умолчанию 00:10:00).</summary>
     public string? InviteLifetime { get; init; }
+
+    /// <summary>
+    /// MovieNight:Tmdb:AccessToken (012 AC-1). По умолчанию корректный фиктивный токен; null = не задан.
+    /// </summary>
+    public string? TmdbAccessToken { get; init; } = "aaa.bbb.ccc";
+
+    /// <summary>true — реальный TmdbMetadataProvider (HTTP через фейковые handlers); false — FakeTitleProvider.</summary>
+    public bool RealTmdbProvider { get; init; }
+
+    /// <summary>Подмена ITitleMetadataProvider (если RealTmdbProvider = false).</summary>
+    public FakeTitleProvider Provider { get; } = new();
+
+    /// <summary>Primary handler HttpClient "tmdb"; по умолчанию падает на любой запрос (тесты не ходят в TMDB).</summary>
+    public FakeHttpHandler Tmdb { get; } = new("tmdb");
+
+    /// <summary>Primary handler HttpClient "tmdb-images"; по умолчанию падает на любой запрос.</summary>
+    public FakeHttpHandler TmdbImages { get; } = new("tmdb-images");
+
+    /// <summary>Хуки ICatalogStore (шлюзы для детерминированных гонок).</summary>
+    public StoreHooks Store { get; } = new();
 
     public FakeClock Clock { get; } = new();
 
@@ -85,6 +107,7 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
         if (MiniAppShortName is not null) builder.UseSetting("Bot:MiniAppShortName", MiniAppShortName);
         if (PublicUrl is not null) builder.UseSetting("Bot:PublicUrl", PublicUrl);
         if (InviteLifetime is not null) builder.UseSetting("MovieNight:InviteLifetime", InviteLifetime);
+        if (TmdbAccessToken is not null) builder.UseSetting("MovieNight:Tmdb:AccessToken", TmdbAccessToken);
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();
@@ -101,6 +124,27 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
             services.AddSingleton<IInviteCodeGenerator>(Codes);
             // Поздняя регистрация поверх платформенной подменяет primary handler (проверено тестом AC1 setMyCommands).
             services.AddHttpClient("telegram").ConfigurePrimaryHttpMessageHandler(() => BotApi);
+            services.AddHttpClient("tmdb").ConfigurePrimaryHttpMessageHandler(() => Tmdb);
+            services.AddHttpClient("tmdb-images").ConfigurePrimaryHttpMessageHandler(() => TmdbImages);
+            if (!RealTmdbProvider)
+            {
+                services.RemoveAll<ITitleMetadataProvider>();
+                services.AddSingleton<ITitleMetadataProvider>(Provider);
+            }
+
+            // Хранилище каталога оборачивается прокси с хуками (поведение не меняется; шлюзы — только по запросу теста).
+            var storeDescriptor = services.LastOrDefault(d => d.ServiceType == typeof(ICatalogStore));
+            if (storeDescriptor is not null)
+            {
+                services.Remove(storeDescriptor);
+                services.AddScoped<ICatalogStore>(sp =>
+                {
+                    var inner = storeDescriptor.ImplementationFactory is { } factory
+                        ? (ICatalogStore)factory(sp)
+                        : (ICatalogStore)ActivatorUtilities.CreateInstance(sp, storeDescriptor.ImplementationType!);
+                    return HookedStoreProxy.Wrap(inner, Store);
+                });
+            }
         });
     }
 
@@ -126,7 +170,8 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
         string? authorization = null, string contentType = "application/json")
     {
         using var request = new HttpRequestMessage(method, path);
-        var auth = authorization ?? (userId is { } id ? ApiCall.Tma(TestInitData.For(id)) : null);
+        // auth_date следует за FakeClock: сдвиг часов на сутки и более не должен «протухать» initData (InitDataMaxAge = 24 ч).
+        var auth = authorization ?? (userId is { } id ? ApiCall.Tma(TestInitData.For(id, authDate: Clock.UtcNow)) : null);
         if (auth is not null) request.Headers.TryAddWithoutValidation("Authorization", auth);
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, contentType);
         return await CreateClient().SendAsync(request);
@@ -231,4 +276,73 @@ public sealed class MovieNightFactory : WebApplicationFactory<Program>
         var body = await ApiCall.AssertProblemAsync(response, status, code);
         Assert.Equal(title, body.GetProperty("title").GetString());
     }
+
+    // ---------------- 012: каталог и коллекция ----------------
+
+    public static string Q(string value) => Uri.EscapeDataString(value);
+
+    public Task<HttpResponseMessage> SearchAsync(long? user, string query) =>
+        GetAsync(user, "/api/movienight/catalog/search?query=" + Q(query));
+
+    public Task<HttpResponseMessage> OpenTmdbRawAsync(long? user, TitleKind kind, int tmdbId) =>
+        GetAsync(user, $"/api/movienight/catalog/tmdb/{Samples.KindText(kind)}/{tmdbId}");
+
+    public Task<HttpResponseMessage> AddToCollectionRawAsync(long? user, string titleId) =>
+        SendAsync(HttpMethod.Put, $"/api/movienight/collection/{titleId}", user);
+
+    public Task<HttpResponseMessage> RemoveFromCollectionRawAsync(long? user, string titleId) =>
+        DeleteAsync(user, $"/api/movienight/collection/{titleId}");
+
+    /// <summary>Регистрирует метаданные в фейке и открывает карточку (сохраняет тайтл в каталог). Возвращает TitleDto.</summary>
+    public async Task<JsonElement> OpenTmdbAsync(long user, TitleMetadata metadata)
+    {
+        Provider.Add(metadata);
+        var response = await OpenTmdbRawAsync(user, metadata.Ref.Kind, int.Parse(metadata.Ref.ExternalId, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        return await ApiCall.JsonAsync(response);
+    }
+
+    /// <summary>Сохраняет тайтл в каталог и добавляет в коллекцию пользователя; возвращает (titleId, ответ PUT).</summary>
+    public async Task<(string TitleId, JsonElement Result)> CollectAsync(long user, TitleMetadata metadata)
+    {
+        var title = await OpenTmdbAsync(user, metadata);
+        var id = title.GetProperty("id").GetString()!;
+        var response = await AddToCollectionRawAsync(user, id);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        return (id, await ApiCall.JsonAsync(response));
+    }
+
+    public async Task<JsonElement> CollectionAsync(long user)
+    {
+        var response = await GetAsync(user, "/api/movienight/collection");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        return await ApiCall.JsonAsync(response);
+    }
+
+    public static string[] Names(JsonElement array, string property = "title") =>
+        array.EnumerateArray().Select(e => e.GetProperty(property).GetString()!).ToArray();
+
+    /// <summary>Быстрое наполнение: count новых тайтлов (TmdbId от firstTmdbId) и записей коллекции пользователя через ICatalogStore.</summary>
+    public async Task<List<Guid>> SeedCollectionAsync(long user, int count, int firstTmdbId = 100000)
+    {
+        using var scope = Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<ICatalogStore>();
+        var ids = new List<Guid>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var title = await store.SaveTitleAsync(Samples.Bare(TitleKind.Movie, firstTmdbId + i, "Сид " + i), CancellationToken.None);
+            var outcome = await store.AddEntryAsync(user, title.Id, CatalogRules.MaxCollectionSize, CancellationToken.None);
+            Assert.Equal(AddEntryStatus.Added, outcome.Status);
+            ids.Add(title.Id);
+        }
+
+        return ids;
+    }
+
+    public long CollectionCount(long user) => Scalar($"SELECT COUNT(*) FROM movienight_collection_entries WHERE UserId = {user}");
+
+    public long TitleCount() => Scalar("SELECT COUNT(*) FROM movienight_titles");
+
+    public IEnumerable<LogEntry> TmdbWarnings() =>
+        Logs.Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains("MovieNight:Tmdb:AccessToken", StringComparison.Ordinal));
 }

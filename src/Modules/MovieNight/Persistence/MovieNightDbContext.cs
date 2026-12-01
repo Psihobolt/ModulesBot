@@ -16,6 +16,16 @@ internal sealed class MovieNightDbContext(DbContextOptions<MovieNightDbContext> 
 
     public DbSet<RevokedInviteCode> RevokedInviteCodes => Set<RevokedInviteCode>();
 
+    public DbSet<Title> Titles => Set<Title>();
+
+    public DbSet<TitleGenre> TitleGenres => Set<TitleGenre>();
+
+    public DbSet<CollectionEntry> CollectionEntries => Set<CollectionEntry>();
+
+    public DbSet<SearchCacheEntry> SearchCache => Set<SearchCacheEntry>();
+
+    public DbSet<PosterImage> Posters => Set<PosterImage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Group>(entity =>
@@ -55,6 +65,48 @@ internal sealed class MovieNightDbContext(DbContextOptions<MovieNightDbContext> 
             entity.ToTable("movienight_revoked_invite_codes");
             entity.HasKey(r => r.Code);
             entity.Property(r => r.Code).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<Title>(entity =>
+        {
+            entity.ToTable("movienight_titles");
+            entity.HasKey(t => t.Id);
+            entity.Property(t => t.Id).ValueGeneratedNever();
+            entity.Property(t => t.Name).IsRequired();
+            entity.HasIndex(t => new { t.Kind, t.TmdbId }).IsUnique().HasFilter("\"TmdbId\" IS NOT NULL");
+            entity.HasIndex(t => t.ImdbId).IsUnique().HasFilter("\"ImdbId\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<TitleGenre>(entity =>
+        {
+            entity.ToTable("movienight_title_genres");
+            entity.HasKey(g => new { g.TitleId, g.Position });
+            entity.Property(g => g.Name).IsRequired();
+        });
+
+        modelBuilder.Entity<CollectionEntry>(entity =>
+        {
+            entity.ToTable("movienight_collection_entries");
+            entity.HasKey(e => e.Seq);
+            // long-ключ + ValueGeneratedOnAdd => INTEGER PRIMARY KEY AUTOINCREMENT: порядок «новые сверху» без сортировки по времени.
+            entity.Property(e => e.Seq).ValueGeneratedOnAdd();
+            entity.HasIndex(e => new { e.UserId, e.TitleId }).IsUnique();
+            entity.HasIndex(e => e.UserId);
+        });
+
+        modelBuilder.Entity<SearchCacheEntry>(entity =>
+        {
+            entity.ToTable("movienight_search_cache");
+            entity.HasKey(c => new { c.Source, c.Query });
+            entity.Property(c => c.ResultJson).IsRequired();
+        });
+
+        modelBuilder.Entity<PosterImage>(entity =>
+        {
+            entity.ToTable("movienight_posters");
+            entity.HasKey(p => new { p.Size, p.File });
+            entity.Property(p => p.ContentType).IsRequired();
+            entity.Property(p => p.Data).IsRequired();
         });
     }
 }

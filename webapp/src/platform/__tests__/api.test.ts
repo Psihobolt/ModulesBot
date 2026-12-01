@@ -135,3 +135,92 @@ describe('api client (AC-28)', () => {
     expect(Object.getPrototypeOf(ApiError.prototype)).toBe(Error.prototype);
   });
 });
+
+describe('api.getBlob (012 AC-26)', () => {
+  beforeEach(() => {
+    tg.reset();
+    tg.setInitData('raw-init-data=1&hash=abc');
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const imageResponse = (type = 'image/png') => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { 'Content-Type': type } });
+
+  it('AC26: 2xx returns a Blob with the bytes and type of the response', async () => {
+    stubFetch(() => imageResponse('image/jpeg'));
+
+    const blob = await api.getBlob('/movienight/posters/w154/abc.jpg');
+
+    expect(blob.constructor.name).toBe('Blob');
+    expect(blob.size).toBe(4);
+    expect(blob.type).toBe('image/jpeg');
+  });
+
+  it('AC26: GET /api<path> with Authorization: tma <initData> and Accept: image/*', async () => {
+    const fetchMock = stubFetch(() => imageResponse());
+
+    await api.getBlob('/movienight/posters/w342/abc.png');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/movienight/posters/w342/abc.png');
+    expect((init?.method ?? 'GET').toUpperCase()).toBe('GET');
+    expect(headerOf(init, 'Authorization')).toBe('tma raw-init-data=1&hash=abc');
+    expect(headerOf(init, 'Accept')).toBe('image/*');
+    expect(init?.body).toBeUndefined();
+  });
+
+  it('AC26: initData is read at call time', async () => {
+    const fetchMock = stubFetch(() => imageResponse());
+    await api.getBlob('/a');
+    tg.setInitData('second=2&hash=def');
+    await api.getBlob('/b');
+
+    expect(headerOf(fetchMock.mock.calls[0]![1], 'Authorization')).toBe('tma raw-init-data=1&hash=abc');
+    expect(headerOf(fetchMock.mock.calls[1]![1], 'Authorization')).toBe('tma second=2&hash=def');
+  });
+
+  it('AC26: ProblemDetails error becomes ApiError with status, code, title and errors (same as request)', async () => {
+    stubFetch(() => problemResponse(404, 'movienight_poster_not_found', { title: 'Постер не найден.', errors: { x: ['y'] } }));
+
+    const err = (await caught(api.getBlob('/p'))) as ApiError;
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(404);
+    expect(err.code).toBe('movienight_poster_not_found');
+    expect(err.title).toBe('Постер не найден.');
+    expect(err.errors).toEqual({ x: ['y'] });
+  });
+
+  it('AC26: non-JSON error body gives ApiError code "unknown" with the HTTP status', async () => {
+    stubFetch(() => new Response('<html>bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }));
+
+    const err = (await caught(api.getBlob('/p'))) as ApiError;
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(502);
+    expect(err.code).toBe('unknown');
+  });
+
+  it('AC26: network failure gives ApiError status 0 code "network_error"', async () => {
+    stubFetch(() => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    const err = (await caught(api.getBlob('/p'))) as ApiError;
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.code).toBe('network_error');
+  });
+
+  it('AC26: 401 problem is surfaced as ApiError (same as for JSON requests)', async () => {
+    stubFetch(() => problemResponse(401, 'auth_expired'));
+
+    const err = (await caught(api.getBlob('/p'))) as ApiError;
+
+    expect(err.status).toBe(401);
+    expect(err.code).toBe('auth_expired');
+  });
+});
