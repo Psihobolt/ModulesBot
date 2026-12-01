@@ -11,6 +11,18 @@ function GroupsView(props: { groups: GroupSummaryDto[] }): ReactElement {
   useMainButton({ text: 'Создать группу', onClick: () => void navigate('/movienight/groups/new') });
   return (
     <main className="screen">
+      <ul className="module-list">
+        <li>
+          <button
+            type="button"
+            className="module-list__item"
+            onClick={() => void navigate('/movienight/collection')}
+          >
+            <span className="mn-row__title">Моя коллекция</span>
+            <span className="mn-row__hint">Фильмы и сериалы, которые вы хотите посмотреть</span>
+          </button>
+        </li>
+      </ul>
       <h1 className="screen__title">Мои группы</h1>
       {props.groups.length === 0 ? (
         <p className="screen__text">У вас пока нет групп. Создайте группу и пригласите друзей по ссылке.</p>
