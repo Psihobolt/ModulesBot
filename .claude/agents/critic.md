@@ -25,7 +25,9 @@ model: opus
 8. **Актуальность API библиотек**: выборочно проверь через Context7 (`resolve-library-id` → `query-docs`)
    места, где используются внешние библиотеки нетривиально (регистрация бота/webhook, конфигурация EF Core,
    middleware, настройка Vite). Устаревший или несуществующий для нашей версии API — MAJOR.
-9. Запусти сам: `dotnet build -warnaserror`, `dotnet test --nologo`,
+9. Если менялись `webapp/`, зависимости или CI — сначала повтори установку как в CI:
+   `cd webapp && npx -y npm@10 ci` (npm той версии, что идёт с Node из `ci.yml`). Падение — BLOCKER.
+   Запусти сам: `dotnet build -warnaserror`, `dotnet test --nologo`,
    `cd webapp && npm run build && npm run lint && npm run test -- --run`.
 10. **Ветка**: изменения задачи — в ветке задачи, не в `main`
     (`git branch --show-current`); ревьюй полный объём `git diff origin/main...HEAD` + незакоммиченное (`git status`).
@@ -58,10 +60,12 @@ BUILD: backend ok|fail; frontend ok|fail
 TESTS: backend X/Y; frontend X/Y
 AC_MATRIX:
   AC-1: be=<файл:строка|-> fe=<файл|-> test=<имя> status=ok|missing|wrong
+  (в кругах 2+ — только AC со статусом не ok и затронутые правками, остальные одной строкой «без изменений»)
 FINDINGS:
   - [BLOCKER][backend-developer] <файл:строка> — <что не так> — <что по спеке>
   - [MAJOR][frontend-developer] …
   - [MAJOR][tester] …
   - [MAJOR][architect] <пробел/противоречие в спецификации>
+MANUAL_CHECK: <для UI, бота и развёртывания: 3–5 шагов ручной проверки и нужные настройки; НЕ ВЫПОЛНЕНО | none>
 ```
 `APPROVED` — только без BLOCKER и MAJOR.
