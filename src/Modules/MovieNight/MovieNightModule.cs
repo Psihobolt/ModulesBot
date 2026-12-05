@@ -36,7 +36,11 @@ public sealed partial class MovieNightModule : IBotModule
         CatalogEndpoints.Map(api);
     }
 
-    public void MapBot(IBotRouteBuilder bot) => GroupBotRoutes.Map(bot);
+    public void MapBot(IBotRouteBuilder bot)
+    {
+        GroupBotRoutes.Map(bot);
+        CatalogBotRoutes.Map(bot);
+    }
 
     private static void AddCatalog(IServiceCollection services, IConfiguration config)
     {

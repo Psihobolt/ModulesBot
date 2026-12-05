@@ -299,6 +299,7 @@ Forwarded headers и HTTPS-редирект в приложении не нуж�
   экран «Приглашение в группу».
 - [ ] Поиск фильмов: в Mini App «Моя коллекция» → «Добавить» → «матрица» возвращает результаты с постерами; в журнале
   нет предупреждения `MovieNight:Tmdb:AccessToken is not set`.
+- [ ] Бот: `/find матрица` возвращает список, кнопка открывает карточку, «Добавить в коллекцию» → `/collection` показывает тайтл.
 - [ ] БД создана: `sudo ls -la /var/lib/multibot` показывает `bot.db`.
 - [ ] Ссылка Mini App в BotFather: `/newapp` (или Bot Settings → Menu Button) → URL `https://bot-test.example.com`.
 - [ ] Пройден [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md) (раздел «Подготовка» на сервере уже выполнен).
