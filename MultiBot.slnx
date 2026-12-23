@@ -3,9 +3,11 @@
     <Project Path="src/Bot.Host/Bot.Host.csproj" />
     <Project Path="src/Bot.Platform/Bot.Platform.csproj" />
     <Project Path="src/Modules/MovieNight/Modules.MovieNight.csproj" />
+    <Project Path="src/Modules/Workout/Modules.Workout.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Bot.Platform.Tests/Bot.Platform.Tests.csproj" />
     <Project Path="tests/Modules.MovieNight.Tests/Modules.MovieNight.Tests.csproj" />
+    <Project Path="tests/Modules.Workout.Tests/Modules.Workout.Tests.csproj" />
   </Folder>
 </Solution>

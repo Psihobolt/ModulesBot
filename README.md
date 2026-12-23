@@ -79,6 +79,7 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 | `Bot:ReplyTimeout` | нет | user-secrets / переменная `Bot__ReplyTimeout` | нет |
 | `MovieNight:InviteLifetime` | нет | user-secrets / переменная `MovieNight__InviteLifetime` | нет |
 | `MovieNight:Tmdb:AccessToken` | да | user-secrets / переменная `MovieNight__Tmdb__AccessToken` | да (`MovieNight__Tmdb__AccessToken`) |
+| `Workout:OwnerTelegramId` | нет | user-secrets / переменная `Workout__OwnerTelegramId`, опционально | опционально (`Workout__OwnerTelegramId`) |
 | `WebApp:DistPath` | нет | переменная `WebApp__DistPath` (по умолчанию `webapp/dist`) | да (`WebApp__DistPath`) |
 | `ConnectionStrings:Default` | нет | переменная `ConnectionStrings__Default` (по умолчанию `data/bot.db`) | да (`ConnectionStrings__Default`) |
 | `CONTEXT7_API_KEY` | да | переменная окружения или `.claude/settings.local.json` (`env.CONTEXT7_API_KEY`); только для разработки агентами | нет |
@@ -139,6 +140,35 @@ Mini App или писавшие боту.
 Token» TMDB (аккаунт TMDB → Settings → API → «API Read Access Token»); без него Host стартует, а поиск отвечает
 «Поиск фильмов не настроен» (в журнале при старте предупреждение). Заданное значение другого вида — Host не стартует.
 Атрибуция: «Данные о фильмах — TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.»
+
+## Модуль Workout · дневник тренировок
+
+Личный режим для одного владельца по [спецификации 017](docs/tasks/017-workout-personal.md). В Mini App можно начать свободную силовую тренировку, выбрать или создать упражнение, записать и исправить подходы, продолжить занятие после повторного входа и открыть историю с фильтром по упражнению.
+
+### Включение личного режима
+
+Задайте `Workout:OwnerTelegramId` в серверной конфигурации, например через переменную окружения `Workout__OwnerTelegramId`. Значение должно быть положительным целым Telegram ID. Сервер сопоставляет его с ID из проверенного контекста Telegram при получении списка модулей и при каждом запросе к Workout. Без корректной настройки либо при несовпадении ID в Mini App открывается MovieNight, а API Workout закрыт для этого пользователя. При смене настройки записи остаются у исходного владельца. Возврат прежней настройки восстанавливает ему доступ. ID хранится на сервере.
+
+Workout использует ту же SQLite из `ConnectionStrings:Default`. При старте Host применяет миграции из [каталога модуля](src/Modules/Workout/Persistence/Migrations), история ведётся в `__ef_migrations_workout`. Таблицы `workout_*` хранят дневники владельцев, упражнения, занятия, подходы и ключи операций. Первая миграция также добавляет системные упражнения.
+
+### От экрана до данных
+
+[WorkoutModule](src/Modules/Workout/WorkoutModule.cs) подключает серверный модуль и проверку доступа. [Регистрация Workout в Mini App](webapp/src/modules/workout/index.ts) открывает `/workout` для владельца. Запросы описаны в [клиенте Workout](webapp/src/modules/workout/api.ts) и [серверных DTO](src/Modules/Workout/Application/WorkoutContracts.cs), маршруты — в [WorkoutEndpoints](src/Modules/Workout/Api/WorkoutEndpoints.cs).
+
+| Действие | Экран и контракт | Сервис и хранилище | Тест |
+|---|---|---|---|
+| Начать или продолжить | [WorkoutHome](webapp/src/modules/workout/Overview.tsx). `POST /api/workout/sessions`, `GET /api/workout/state` | `EfWorkoutService` хранит одно активное занятие на владельца | [Старт и сохранение состояния](tests/Modules.Workout.Tests/WorkoutMutationTests.cs), [восстановление после перезапуска](tests/Modules.Workout.Tests/WorkoutAccessTests.cs) |
+| Выбрать упражнение и записать подход | [ExerciseCatalog](webapp/src/modules/workout/Catalog.tsx) и [ExerciseScreen](webapp/src/modules/workout/ExerciseScreen.tsx). `POST /api/workout/sessions/{id}/exercises`, `POST /api/workout/sessions/{id}/sets` | `EfWorkoutService` записывает изменение в SQLite с версией дневника и ключом операции | [Дубликаты, повтор и конфликт правки](tests/Modules.Workout.Tests/WorkoutMutationTests.cs), [сценарии интерфейса](webapp/src/modules/workout/__tests__/flows.test.tsx) |
+| Завершить и найти занятие в истории | [ReviewWorkout](webapp/src/modules/workout/Finish.tsx) передаёт выбранный UTC-момент `finishedAt` в `POST /api/workout/sessions/{id}/finish`. История загружается из `GET /api/workout/history` | [EfWorkoutService](src/Modules/Workout/Persistence/EfWorkoutService.cs) сохраняет подтверждённое окончание. Время в записи отображается в часовом поясе занятия | [Окончание, границы и повтор](tests/Modules.Workout.Tests/WorkoutFinishTests.cs), [локальное время](webapp/src/modules/workout/__tests__/time.test.ts) |
+
+Серверные правила находятся в [Domain](src/Modules/Workout/Domain), настройки EF — в [WorkoutDbContext](src/Modules/Workout/Persistence/WorkoutDbContext.cs). Проверки из корня репозитория после установки зависимостей webapp:
+
+```sh
+dotnet test tests/Modules.Workout.Tests/Modules.Workout.Tests.csproj --nologo
+(cd webapp && npm run test -- --run src/modules/workout)
+```
+
+Для ручной проверки откройте тестовое Mini App по HTTPS с аккаунта настроенного владельца. Запишите подход, закройте и снова откройте приложение, продолжите занятие, измените время окончания и сверьте его в сохранённой записи. С другого аккаунта проверьте вход в MovieNight. Для пилота доступны свободные тренировки в Mini App. Программы, запись из чата, офлайн-режим и аналитика описаны среди следующих этапов в [спецификации 017](docs/tasks/017-workout-personal.md#вне-скоупа).
 
 ## Ссылки на бота и Mini App (`Bot:Username`, `Bot:MiniAppShortName`)
 Нужны для ссылок-приглашений (`IDeepLinks`); без `Bot:Username` ссылки не строятся (`null`), Host стартует как обычно.

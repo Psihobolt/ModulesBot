@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MultiBot · Интерактивный макет</title>
+<style>
+*{box-sizing:border-box}
+body{--bg:#f5f7fa;--card:white;--fg:#171b26;--muted:#626b7c;--line:#e2e6ed;--blue:#1d4ed8;--green:#047857;--purple:#6d28d9;--orange:#c2410c;--ink:white;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Inter,system-ui,sans-serif}
+body.dark{color-scheme:dark;--bg:#0f1117;--card:#191c24;--fg:#f3f4f6;--muted:#9ca3af;--line:#2d3340;--blue:#60a5fa;--green:#34d399;--purple:#a78bfa;--orange:#fb923c;--ink:#0f1117}
+main{width:min(100%,430px);margin:auto;padding:16px 16px 110px;--accent:var(--blue)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 12px;cursor:pointer;min-width:0}
+button{font-weight:600;transition:background .15s,transform .12s}
+button:hover{border-color:var(--accent)}
+button:active{transform:scale(.98)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent)}
+header,.line,nav{display:flex;align-items:center;gap:8px;justify-content:space-between}
+header{margin-bottom:20px;flex-wrap:wrap}header b{flex:1;min-width:80px}header button small{font-size:12px}
+header button{padding:8px;background:transparent;border:0;color:var(--accent)}
+h1,h2,b{font-family:Manrope,system-ui,sans-serif}
+h1{font-size:26px;letter-spacing:-.7px;line-height:1.2;margin:8px 0 20px}
+h2{font-size:18px;margin:22px 0 10px}
+small,p{color:var(--muted);font-size:14px}
+small{display:block;font-weight:400}
+.primary,.row,section{display:block;width:100%;margin:12px 0;padding:16px}
+.primary{background:var(--accent);color:var(--ink);border:0;min-height:52px}
+.form-actions{display:grid;gap:8px}
+.exercise-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.exercise-actions .primary{grid-column:1 / -1}
+.exercise-actions button{overflow-wrap:anywhere}
+.form-actions button{width:100%;margin:0;min-height:52px}
+.row,section{border:1px solid var(--line);background:var(--card);border-radius:18px;text-align:left}
+.row{display:flex;align-items:center;gap:12px}
+.row span{flex:1}
+.recent-workouts{padding:0;overflow:hidden;margin-top:22px}
+.recent-workouts h2{margin:0;padding:16px 16px 8px}
+.recent-workouts .row{margin:0;padding:12px 16px;border:0;border-radius:0}
+.recent-workouts .row+.row{border-top:1px solid var(--line)}
+.recent-workouts .tile{width:38px;height:38px;border-radius:12px;flex-shrink:0}
+.recent-workouts .history-link{display:flex;width:100%;align-items:center;justify-content:space-between;padding:12px 16px;border:0;border-top:1px solid var(--line);border-radius:0;color:var(--green);background:color-mix(in srgb,var(--green) 9%,var(--card))}
+.recent-workouts button:hover{background:color-mix(in srgb,var(--green) 14%,var(--card))}
+.recent-workouts button:focus-visible{outline-offset:-3px}
+.recent-workouts p{margin:0;padding:8px 16px 16px}
+.row:after{content:'›';font-size:23px;color:var(--muted)}
+svg{width:24px;height:24px;flex-shrink:0;vertical-align:middle}
+.tile{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card));border-radius:15px;width:50px;height:50px;display:grid;place-items:center}
+.hero{background:linear-gradient(125deg,#064e40,#047857);color:white;position:relative;overflow:hidden;padding:22px;border:none;border-radius:20px}
+.hero:after{content:'';position:absolute;right:-60px;top:-60px;height:160px;width:160px;border-radius:50%;border:24px solid #ffffff20;box-shadow:0 0 0 20px #ffffff0f;pointer-events:none}
+.hero small{color:#fff}
+.hero b{display:block;margin:10px 0;font-size:23px;line-height:1.2}
+.hero button{color:#064e40;background:white;border:none;margin-top:8px}
+.cinema{background:radial-gradient(circle at 75% 20%,#9567df,transparent 45%),linear-gradient(135deg,#251451,#572bb0)}
+.cinema button{color:#471d81}
+.big{font-size:32px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(430px,100%);background:var(--card);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom));gap:0;z-index:2}
+nav button{flex:1;font-size:12px;padding:4px 1px;border:none;color:var(--muted);overflow-wrap:anywhere}
+nav svg{display:block;margin:0 auto 4px}
+.active{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+nav .go{background:var(--accent);color:var(--ink)}
+input{width:100%;cursor:text}
+.line button{flex-shrink:0;min-width:44px}
+.line input{text-align:center;border:none}
+footer{margin-top:30px;text-align:center}
+footer small{font-size:12px}
+@media(min-width:650px){body{background:radial-gradient(ellipse at 30% 10%,color-mix(in srgb,var(--blue) 8%,var(--bg)),var(--bg)) fixed}main{min-height:100vh;padding-top:36px}}
+/* Общая главная */
+.launcher {padding-bottom:32px}
+.launcher header {gap:8px; margin:0 0 26px; flex-wrap:nowrap}
+.brand {display:flex;align-items:center;gap:9px;font-size:20px;letter-spacing:-.7px}
+.brand svg {width:34px;height:34px}
+.launcher .round {display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--card);color:var(--fg);border:1px solid var(--line);padding:0}
+.launcher .avatar {color:white;background:linear-gradient(130deg,#5893ff,#224cca);font-size:15px;letter-spacing:-.3px;border:0}
+.launcher button:hover {border-color:var(--accent);filter:brightness(.97)}
+.launcher h1 {margin:0;font-size:25px}
+.launcher .heading {margin:0 0 10px}
+.edit {color:var(--blue);background:transparent;border:0;padding:4px;font-size:14px}
+.edit svg {width:18px;margin-right:5px}
+.cards {display:grid;gap:12px}
+.module {text-align:left;position:relative;overflow:hidden;padding:18px 20px;min-height:164px;border-radius:20px;isolation:isolate;
+ background:linear-gradient(110deg,var(--card) 10%,color-mix(in srgb,var(--accent) 6%,var(--card)) 58%,color-mix(in srgb,var(--accent) 18%,var(--card)));
+ box-shadow:0 4px 12px #24304a05;border:1px solid color-mix(in srgb,var(--accent) 13%,var(--card))}
+.dark .module {box-shadow:none}
+.module b {display:block;letter-spacing:-.55px;font-size:21px;line-height:1.16;max-width:62%}
+.module small {margin-top:7px;line-height:1.35;max-width:59%;color:color-mix(in srgb,var(--fg) 75%,transparent)}
+.module .info {display:block;width:fit-content;max-width:60%;margin-top:10px;padding:5px 9px;border-radius:9px;font-size:13px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--card))}
+.module .open {color:var(--accent);display:flex;align-items:center;gap:6px;margin-top:16px;font-size:14px;font-weight:650}
+.open svg {width:19px;height:19px}
+.art {position:absolute;width:43%;right:0;top:50%;height:auto;transform:translateY(-50%);z-index:-1}
+.launcher h2 {margin-top:24px;font-size:17px;letter-spacing:-.35px}
+.launcher .row {border-radius:16px;font-size:15px;padding:12px;margin:0}
+.launcher .tile {height:42px;width:42px;border-radius:12px}
+.launcher .row small {margin-top:2px;font-size:13px}
+.launcher .row span {min-width:0;overflow-wrap:anywhere}
+.divider {margin:24px 0 16px;border-top:1px solid var(--line)}
+.sun,.dark .night {display:none}
+.dark .sun {display:block}
+.launcher footer {margin-top:20px}
+@media(max-width:370px){
+ .launcher h1{font-size:22px}
+ .edit svg{display:none}
+ .module{padding:16px}
+ .module b{font-size:19px}
+ .module small{font-size:13px}
+ .launcher .row {gap:8px;font-size:14px;padding:10px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+.movies{--accent:var(--purple)}
+.workouts{--accent:var(--green)}
+.training-status{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;align-items:start}
+.training-status .exercise-clock{color:white;position:relative;z-index:1}
+.hero progress{width:100%;height:8px;accent-color:#80e7bf}.finish-workout,.delete-action{width:100%}
+.delete-action{color:var(--danger,#b42318);margin-top:8px}
+.dark .delete-action{--danger:#fda29b}
+.delete-hint{margin:8px 0 0;text-align:center}
+.exercise-switcher{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;gap:8px;margin-bottom:12px}
+.exercise-heading,.set-comparison{touch-action:pan-y}
+.repeat-option{display:flex;align-items:center;gap:12px;min-height:44px}.repeat-option input{width:20px;height:20px;min-height:0;accent-color:var(--green)}button:disabled{opacity:.5}
+.exercise-heading{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;align-items:start;margin:8px 0 20px}
+.exercise-heading h1{margin:0;overflow-wrap:anywhere}
+.exercise-clock{text-align:right;color:var(--green);font-size:clamp(22px,6vw,28px);font-weight:750;line-height:1.15;font-variant-numeric:tabular-nums}
+.exercise-clock small{font-size:12px;margin-bottom:3px}
+.training-status small{font-size:12px;line-height:16px;margin:0 0 6px}
+.training-status b{margin:0}
+.set-comparison h2,.set-editor h2{margin:0 0 8px}
+.set-comparison table{border-collapse:collapse;width:100%;margin:12px 0;text-align:left;font-variant-numeric:tabular-nums}
+.set-comparison th,.set-comparison td{padding:6px 4px;border-bottom:1px solid var(--line)}
+.set-comparison thead th{font-size:13px;color:var(--muted)}
+.set-comparison td button{color:var(--accent);padding:4px 8px}
+.set-comparison summary{cursor:pointer;color:var(--accent);padding:8px 0}
+.set-field{margin:14px 0 6px}.step-options{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:8px 0}
+.step-options button{padding:4px 8px}
+.review-overview h2,.review-exercise h2{margin:0 0 8px}
+.review-overview p,.review-exercise p{margin:0}
+.review-exercise ol{margin:0;padding-left:28px;font-variant-numeric:tabular-nums}
+.review-exercise li{padding:6px 0}.review-exercise li+li{border-top:1px solid var(--line)}
+.review-overview label,.exercise-field label{display:block;margin:12px 0 4px;font-size:14px}
+.review-overview input,.exercise-field input{width:100%;cursor:text}
+.review-exercise button{width:100%;text-align:left;color:var(--green)}
+.review-exercise h2,.exercise-field button,.row span{overflow-wrap:anywhere}
+.history-filter label{display:block;font-size:14px;margin-bottom:4px}
+.history-filter select{width:100%;margin-bottom:4px}
+.history-month h2{margin-bottom:8px}
+.history-month .recent-workouts{margin-top:0}
+.history-month .row small{line-height:1.35}
+.review-exercise:focus{outline:2px solid var(--green);outline-offset:2px}
+.save-error{grid-column:1 / -1;margin:0;color:var(--danger,#b42318)}
+.dark .save-error{--danger:#fda29b}
+.set-discard{width:min(calc(100% - 32px),390px);border:1px solid var(--line);border-radius:18px;padding:20px;background:var(--card);color:var(--fg)}
+.set-discard::backdrop{background:#0007}
+.set-discard h2{margin:0 0 16px}
+.conflict-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.conflict-values div{padding:12px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.conflict-values dt{font-size:13px;color:var(--muted)}
+.conflict-values dd{font-weight:750;margin:4px 0 0;font-variant-numeric:tabular-nums}
+.record-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;padding:12px 0;border-block:1px solid var(--line)}
+.record-times dt{font-size:13px;color:var(--muted)}
+.record-times dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
+</style>
+<main id="app"></main>
+<script>
+const app=document.querySelector('#app')
+let reverse=false
+const showInfo=[true,true]
+const paths={
+ arrow:'M4 12H20M13 5L20 12 13 19',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',
+ home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',
+ gym:'M2 9V15M5 6V18M8 8V16M8 12H16M16 8V16M19 6V18M22 9V15',
+ film:'M3 4H21V20H3ZM7 4V20M17 4V20M3 9H7M3 15H7M17 9H21M17 15H21M7 12H17',
+ admin:'M12 2 21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 12 11 15 16 9',
+ plus:'M4 12H20M12 4V20',chart:'M4 20V14M11 20V8M18 20V3',
+ moon:'M20 15A9 9 0 0 1 9 3A9 9 0 1 0 20 15Z',
+ gear:'M3 7H8M12 7H21M3 17H14M18 17H21M8 4H12V10H8ZM14 14H18V20H14Z',
+ user:'M4 21Q4 14 12 14T20 21M12 3A4 4 0 1 0 12 11A4 4 0 1 0 12 3'
+}
+function icon(key){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>'}
+const names=['Жим штанги лёжа','Тяга блока','Разгибание ног','Гиперэкстензия','Жим ногами']
+const freeWorkout='Свободная тренировка'
+const workoutKinds=[freeWorkout,'По программе · Ноги и спина']
+let currentKind=freeWorkout, selectedRecord=0, startedDate=''
+const log=[
+ {date:'20.12.2026',startedAt:Date.parse('2026-12-20T18:10'),endedAt:Date.parse('2026-12-20T18:55'),kind:freeWorkout,sets:[{i:0,kg:40,reps:10},{i:1,kg:35,reps:12}]},
+ {date:'18.12.2026',startedAt:Date.parse('2026-12-18T19:00'),endedAt:Date.parse('2026-12-18T20:05'),kind:workoutKinds[1],sets:[{i:1,kg:35,reps:10},{i:2,kg:25,reps:12}]},
+ {date:'16.11.2026',startedAt:Date.parse('2026-11-16T23:40'),endedAt:Date.parse('2026-11-17T00:15'),kind:freeWorkout,sets:[{i:0,kg:40,reps:8}]}
+]
+let sets=null,index=0,edit=-1,kg=40,reps=10,step=2.5,screen='home',last='gym',film='film',access=[true,true],grant=false
+const steps=names.map(()=>2.5)
+const program=[4,1,2,3]
+let selectedExercises=[], deferred=new Set(), startedAt=0, listScroll=0
+let initialKg=null, initialReps=null, leaveSetAction='', saveFailed=false
+let failNextSave=location.hash==='#workout-save-error'
+let conflictNextEdit=location.hash==='#workout-set-conflict', conflictEditor='exercise'
+let reviewEnd='', reviewOpenedAt=0, reviewScroll=0, searchQuery='', exerciseName=''
+function localMinute(timestamp){
+ const date=new Date(timestamp)
+ return new Date(timestamp-date.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+function elapsed(end=Date.now()){
+ const seconds=Math.max(0,Math.floor((end-startedAt)/1000))
+ return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+}
+const performedExercises=visit=>[...new Set(visit.sets.map(set=>set.i))]
+let sourceVisit=0,recordBack='gym',historyExercise='',historyScroll=0
+function activeList(){
+ const planned=currentKind!==freeWorkout
+ const rows=selectedExercises.map(i=>{
+   const done=sets.filter(set=>set.i===i)
+   const target=planned&&program.includes(i)?3:0
+   const status=deferred.has(i)?'Отложено':target&&done.length>=target?'Выполнено':done.length?'В работе':target?'По плану':'Без подходов'
+   const latest=done.at(-1)
+   return row(exerciseTitle(i),status+' · '+(target?done.length+'/'+target:done.length)+' подх.'+(latest?' · '+fmt(latest.kg)+' кг × '+latest.reps:''),'pick'+i,'gym','green')
+ })
+ const count=planned?program.reduce((sum,i)=>sum+Math.min(3,sets.filter(set=>set.i===i).length),0):sets.length
+ return '<h1>'+currentKind.replace('По программе · ','')+'</h1><section class="hero"><div class="training-status"><div><small>Тренировка идёт</small><b>'+
+   (planned?'По плану · '+count+' из 12':'Подходы · '+count)+'</b></div><div class="exercise-clock"><small>Время занятия</small><span id="elapsed">'+elapsed()+'</span></div></div>'+
+   (planned?'<progress aria-label="Выполнено плановых подходов" value="'+count+'" max="12"></progress>':'')+'</section>'+
+   '<section class="recent-workouts"><h2>Упражнения</h2>'+ (rows.join('')||'<p>Выберите первое упражнение.</p>')+
+   button('Добавить упражнение'+icon('plus'),'catalog','history-link')+
+   (!rows.length&&log.some(visit=>visit.sets.length)?button('Из прошлых тренировок'+icon('arrow'),'past','history-link'):'')+'</section>'+button('Завершить тренировку','check','finish-workout')+
+   (sets.length?'<small class="delete-hint">Удаление тренировки доступно после удаления всех подходов.</small>':button('Удалить тренировку','deleteWorkout','delete-action'))
+}
+const pages=['home','profile','switch','admin','film','group','gym','list','exercise','check','history','summary','record','catalog','past','repeatExercises','reviewEdit','newExercise','setConflict']
+const workout=pages.slice(6),movie=['film','group']
+const button=(text,action,cl='')=>'<button class="'+cl+'" data-act="'+action+'">'+text+'</button>'
+const row=(text,sub,action,k='',color='blue')=>button((k?'<i class="tile" style="--accent:var(--'+color+')">'+icon(k)+'</i>':'')+'<span>'+text+'<small>'+sub+'</small></span>',action,'row')
+const primary=(text,act)=>button(text,act,'primary')
+const escapeHtml=value=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
+const exerciseTitle=i=>escapeHtml(names[i])
+const exerciseKey=name=>name.trim().toLocaleLowerCase('ru-RU')
+const matchingExercise=name=>names.findIndex(item=>exerciseKey(item)===exerciseKey(name))
+const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})
+const volume=a=>a.reduce((v,s)=>v+s.kg*s.reps,0)
+const details=a=>a.length+' подх. · '+fmt(volume(a))+' кг'
+const entry=()=>access.every(Boolean)?'home':access[0]?film:access[1]?last:'profile'
+const modules=()=> (access[0]?row('Киновечер','Группы и коллекция фильмов',film,'film','purple'):'')+
+ (access[1]?row('Дневник тренировок',sets?'Тренировка идёт':'Тренировки и прогресс',last,'gym','green'):'')
+// Встроенные иллюстрации для автономного макета.
+function illustration(isMovie){
+ const plate=(x,y,r,d)=>`
+  <path fill="url(#rubber)" d="M${x} ${y-r}h${d}a${r*.55} ${r} 0 0 1 0 ${2*r}h-${d}Z"/>
+  <ellipse cx="${x}" cy="${y}" rx="${r*.55}" ry="${r}" fill="url(#edge)" stroke="#97f4d0" stroke-width=".8"/>
+  <ellipse cx="${x}" cy="${y}" rx="${r*.41}" ry="${r*.8}" fill="#06564d" stroke="#159a81"/>
+  <ellipse cx="${x}" cy="${y}" rx="${r*.32}" ry="${r*.68}" fill="url(#face)"/>`
+ const movieArt=`<defs>
+  <linearGradient id="lilac" x2=".8" y2="1"><stop stop-color="#b497ff"/><stop offset="1" stop-color="#5420b7"/></linearGradient>
+  <linearGradient id="violet" x2=".6" y2="1"><stop stop-color="#483179"/><stop offset="1" stop-color="#150f3b"/></linearGradient>
+  <pattern id="slash" width="32" height="17" patternUnits="userSpaceOnUse"><path d="M0 0h15l14 17H14Z" fill="#eee7ff"/></pattern></defs>
+  <g transform="rotate(-11 96 87)">
+  <rect x="36" y="62" width="126" height="84" rx="10" fill="#421994"/>
+  <rect x="32" y="58" width="126" height="84" rx="10" fill="url(#lilac)" stroke="#cdb9ff"/>
+  <rect x="40" y="83" width="110" height="51" rx="6" fill="url(#violet)"/>
+  <path d="M88 96Q84 94 84 99V119Q84 123 88 121L107 111Q111 109 107 107Z" fill="#f3edff"/>
+  <rect x="32" y="58" width="126" height="19" rx="3" fill="url(#violet)"/>
+  <path fill="url(#slash)" d="M34 59h122v17H34z"/>
+  <g transform="rotate(-15 39 61)">
+  <rect x="32" y="40" width="126" height="20" rx="4" fill="#342259"/>
+  <path fill="url(#slash)" transform="translate(190 0) scale(-1 1)" d="M34 41h122v17H34z"/></g>
+  <circle cx="40" cy="61" r="8" fill="#9672ef"/><circle cx="40" cy="61" r="3" fill="#ede6ff"/>
+  </g>`
+ const gymArt=`<defs>
+  <linearGradient id="rubber" x2="0" y2="1"><stop stop-color="#30c695"/><stop offset=".18" stop-color="#83f7c8"/><stop offset=".4" stop-color="#079272"/><stop offset=".85" stop-color="#00423f"/><stop offset="1" stop-color="#153035"/></linearGradient>
+  <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#72eac2"/><stop offset="1" stop-color="#098267"/></linearGradient>
+  <linearGradient id="face" x2="1" y2="1"><stop stop-color="#169376"/><stop offset="1" stop-color="#03423c"/></linearGradient>
+  <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#4b6775"/><stop offset=".28" stop-color="#f6fffe"/><stop offset=".48" stop-color="#9ebbc2"/><stop offset=".83" stop-color="#344b5b"/><stop offset="1" stop-color="#669297"/></linearGradient></defs>
+  <g transform="rotate(-33 95 88)">${plate(148,88,32,14)}${plate(126,88,43,17)}
+  <rect x="40" y="78" width="88" height="20" rx="6" fill="url(#steel)"/>
+  <path d="M81 79v18m5-18v18m5-18v18m5-18v18m5-18v18m5-18v18" stroke="#274644" opacity=".34"/>
+  ${plate(48,88,43,16)}${plate(27,88,32,14)}
+  <rect x="16" y="77" width="12" height="22" fill="url(#steel)"/><ellipse cx="16" cy="88" rx="6" ry="11" fill="#abd4cc"/><ellipse cx="16" cy="88" rx="3" ry="6" fill="#233f45"/></g>`
+ return `<svg class="art" viewBox="0 0 190 185" aria-hidden="true">
+ <ellipse cx="95" cy="157" rx="58" ry="7" fill="var(--accent)" opacity=".15" style="filter:blur(4px)"/>
+ <g fill="var(--accent)" opacity=".6"><path d="M26 23q0 12 11 12-11 0-11 12 0-12-11-12 11 0 11-12M161 128q0 10 9 10-9 0-9 10 0-10-9-10 9 0 9-10"/><circle cx="50" cy="17" r="2.8"/></g>
+ ${isMovie?movieArt:gymArt}</svg>`
+}
+const logo='<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#3266f5"/><path d="M7 25V11l11 12 11-12v14" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="18" cy="10" r="3" fill="#addbff"/></svg>'
+function landing(){
+ const card=(title,desc,info,action,isMovie)=>button(
+   '<b>'+title+'</b><small>'+desc+'</small>'+
+   (showInfo[isMovie?0:1]?'<span class="info">'+info+'</span>':'')+
+   '<span class="open">Открыть '+icon('arrow')+'</span>'+illustration(isMovie),
+   action,'module '+(isMovie?'movies':'workouts'))
+ const cards=[
+  access[0]?card('Киновечер','Группы и личная коллекция фильмов','1 группа · 1 фильм',film,true):'',
+  access[1]?card('Дневник тренировок','Занятия, программы и прогресс',sets?'Тренировка идёт':'Завершено занятий · '+log.length,last,false):''
+ ]
+ if(reverse)cards.reverse()
+ return `<header><b class="brand">${logo}MultiBot</b>
+ <button class="round" aria-label="Сменить тему" data-act="theme"><span class="night">${icon('moon')}</span><span class="sun">${icon('sun')}</span></button>
+ <button class="round avatar" data-act="profile" aria-label="Профиль Алексея">АК</button></header>
+ <div class="line heading"><h1>Мои приложения</h1>${button(icon('gear')+'Настроить','profile','edit')}</div>
+ <div class="cards">${cards.join('')}</div>
+ <div class="divider"></div>
+ ${row('Администрирование','Пользователи и доступ','admin','admin','orange')}`
+}
+function field(title,id,value){
+ const display=value==null?'':fmt(value).replace(/\s/g,'')
+ return '<div class="set-field"><label for="'+id+'">'+title+'</label><div class="line">'+button('−',id+'-')+'<input inputmode="'+(id==='kg'?'decimal':'numeric')+'" class="big" id="'+id+'" placeholder="—" value="'+display+'">'+button('+',id+'+')+'</div></div>'
+}
+function exerciseHistory(){
+ return log.filter(visit=>visit.sets.some(set=>set.i===index))
+}
+function prepareNextSet(){
+ edit=-1
+ const today=sets.filter(set=>set.i===index)
+ const previous=exerciseHistory()[0]?.sets.filter(set=>set.i===index)??[]
+ const suggestion=previous[today.length]??today.at(-1)
+ resetSetInput(suggestion)
+}
+function resetSetInput(set){
+ kg=initialKg=set?.kg??null
+ reps=initialReps=set?.reps??null
+ saveFailed=false
+}
+function editSet(id){
+ edit=id
+ resetSetInput(sets[id])
+}
+function setNumber(id){
+ const value=document.getElementById(id).value.trim()
+ return value?Number(value.replace(',','.')):null
+}
+function setSaveControls(){
+ return '<p id="setSaveError" class="save-error" role="status"'+(saveFailed?'':' hidden')+'>'+
+   'Не удалось подтвердить сохранение.</p>'+
+   '<button class="primary" data-act="save" id="setSave">'+
+   (saveFailed?'Повторить':edit<0?'Подтвердить подход':'Сохранить правку')+'</button>'
+}
+function setConflictScreen(){
+ const current=sets[edit]
+ const number=sets.filter(set=>set.i===current.i).indexOf(current)+1
+ return '<h1 id="conflictTitle" tabindex="-1">Подход изменился</h1><p>'+exerciseTitle(current.i)+' · Подход № '+number+'</p>'+
+   '<p>Этот подход уже изменили в другом окне.</p>'+
+   '<dl class="conflict-values"><div><dt>Сейчас в дневнике</dt><dd>'+resultText(current)+'</dd></div>'+
+   '<div><dt>Твой ввод</dt><dd>'+resultText({kg,reps})+'</dd></div></dl>'+
+   '<div class="form-actions">'+primary('Принять актуальный подход','acceptSetVersion')+
+   button('Вернуться к своему вводу','reviewSetInput')+'</div>'
+}
+function discardSetDialog(){
+ return '<dialog id="discardSetDialog" class="set-discard" aria-labelledby="discardSetTitle">'+
+   '<h2 id="discardSetTitle">Выйти без сохранения?</h2><div class="form-actions">'+
+   '<button class="primary" data-act="keepSetInput" autofocus>Остаться</button>'+
+   button('Выйти без сохранения','discardSetInput')+'</div></dialog>'
+}
+const resultText=set=>set?fmt(set.kg)+' кг × '+set.reps:'—'
+function exerciseSwitcher(){
+ const position=selectedExercises.indexOf(index)
+ const arrow=(direction,label,available)=>'<button data-act="'+direction+'" aria-label="'+label+'"'+(available?'':' disabled')+'>'+(direction==='previousExercise'?'‹':'›')+'</button>'
+ if(selectedExercises.length<2)return ''
+ return '<div class="exercise-switcher">'+arrow('previousExercise','Предыдущее упражнение',position>0)+
+   '<small>Упражнение '+(position+1)+' из '+selectedExercises.length+'</small>'+
+   arrow('nextExercise','Следующее упражнение',position<selectedExercises.length-1)+'</div>'
+}
+function exerciseScreen(){
+ const visits=exerciseHistory()
+ const previous=visits[0]?.sets.filter(set=>set.i===index)??[]
+ const today=sets.filter(set=>set.i===index)
+ const number=edit<0?today.length+1:today.indexOf(sets[edit])+1
+ const rows=Array.from({length:Math.max(previous.length,today.length,number)},(_,n)=>{
+   const saved=today[n]
+   return '<tr><th scope="row">'+(n+1)+'</th><td>'+resultText(previous[n])+'</td><td>'+
+     (saved?button(resultText(saved),'edit'+sets.indexOf(saved)):n+1===number?'Ввод':'—')+'</td></tr>'
+ }).join('')
+ return '<div class="exercise-heading"><h1>'+exerciseTitle(index)+'</h1><div class="exercise-clock"><small>Время занятия</small><span id="elapsed">'+elapsed()+'</span></div></div>'+exerciseSwitcher()+'<section class="set-comparison"><h2>Подходы</h2><small>'+
+   (visits.length?'Прошлая тренировка · '+visits[0].date:'Первое выполнение')+'</small>'+
+   '<table><thead><tr><th>№</th><th>В прошлый раз</th><th>Сегодня</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+   (visits.length?'<details><summary>История упражнения</summary>'+visits.slice(0,5).map(v=>'<p><b>'+v.date+'</b><br>'+v.sets.filter(s=>s.i===index).map(resultText).join(' · ')+'</p>').join('')+'</details>':'')+
+   '</section>'+setEditor((edit<0?'Новый подход':'Правка подхода')+' № '+number)
+}
+function setEditor(title){
+ return '<section class="set-editor"><h2>'+title+'</h2>'+
+   field('Вес, кг','kg',kg)+'<div class="step-options"><small>Шаг, кг</small>'+[.1,.25,.5,1,2.5,5,10].map(x=>button(fmt(x),'step'+x,x===step?'active':'')).join('')+'</div>'+
+   field('Повторения','reps',reps)+'</section>'
+}
+function recordTimes(visit){
+ const start=localMinute(visit.startedAt)
+ const end=localMinute(visit.endedAt)
+ const nextDate=start.slice(0,10)!==end.slice(0,10)
+ const endDate=nextDate?'<small>'+new Date(visit.endedAt).toLocaleDateString('ru-RU')+'</small>':''
+ return '<dl class="record-times"><div><dt>Начало</dt><dd><time datetime="'+start+'">'+start.slice(11)+'</time></dd></div>'+
+   '<div><dt>Окончание</dt><dd><time datetime="'+end+'">'+end.slice(11)+'</time>'+endDate+'</dd></div></dl>'
+}
+function workoutSummary(visit, mode){
+ const exercises=visit.exercises??performedExercises(visit)
+ const completed=performedExercises(visit).length
+ const checking=mode==='check'
+ const heading='<section class="review-overview"><small>'+visit.date+'</small><h2>'+visit.kind+'</h2>'+
+   (mode==='record'?recordTimes(visit):'')+'<p>Упражнения · '+completed+(mode==='summary'?'':' из '+exercises.length)+'<br>Подходы · '+visit.sets.length+
+   (visit.sets.length?'<br>Общий объём · '+fmt(volume(visit.sets))+' кг':'')+
+   (visit.duration?'<br>Время занятия · <span id="reviewDuration">'+visit.duration+'</span>':'')+'</p>'+
+   (checking?'<label for="reviewEnd">Окончание тренировки</label><input id="reviewEnd" type="datetime-local" value="'+reviewEnd+'"><p id="reviewError" role="status"></p>':'')+'</section>'
+ if(mode==='summary')return heading
+ const groups=exercises.map(i=>{
+   const recorded=visit.sets.filter(set=>set.i===i)
+   return '<section class="review-exercise"'+(mode==='record'?' id="recordExercise'+i+'" tabindex="-1"':'')+'><h2>'+exerciseTitle(i)+'</h2>'+
+     (recorded.length?'<ol>'+recorded.map(set=>'<li>'+(checking?button(resultText(set),'reviewSet'+visit.sets.indexOf(set)):resultText(set))+'</li>').join('')+'</ol>':
+       '<p>'+(visit.deferred?.includes(i)?'Отложено · Без подходов':'Без подходов')+'</p>')+'</section>'
+ }).join('')
+ return heading+(checking?unfinishedExercises(): '')+(groups||'<p>Упражнения не добавлены.</p>')
+}
+function unfinishedExercises(){
+ const remaining=selectedExercises.map(i=>{
+   const done=sets.filter(set=>set.i===i).length
+   const target=currentKind!==freeWorkout&&program.includes(i)?3:0
+   if(target&&done<target){
+     const left=target-done
+     return row(exerciseTitle(i),'Осталось '+left+(left===1?' подход':' подхода'),'pick'+i)
+   }
+   if(!done)return row(exerciseTitle(i),'Без подходов','pick'+i)
+   if(deferred.has(i)&&!target)return row(exerciseTitle(i),'Отложено','pick'+i)
+   return ''
+ }).join('')
+ return remaining?'<section class="recent-workouts"><h2>Незавершённые упражнения</h2>'+remaining+'</section>':''
+}
+function historyEntries(){
+ const months=new Map()
+ const entries=log.map((visit,i)=>({visit,i,key:visit.date.split('.').reverse().join('-')}))
+ entries.sort((a,b)=>b.key.localeCompare(a.key))
+ for(const {visit,i,key} of entries){
+   const exercises=performedExercises(visit)
+   if(historyExercise!==''&&!exercises.includes(Number(historyExercise)))continue
+   const month=key.slice(0,7)
+   const extra=exercises.length-3
+   const caption=exercises.slice(0,3).map(exerciseTitle).join(' · ')
+   const description=(caption||'Посещение без подходов')+(extra>0?' · ещё '+extra:'')
+   const monthRows=months.get(month)??[]
+   monthRows.push(row(visit.date+' · '+visit.kind,description,'record'+i,'chart','green'))
+   months.set(month,monthRows)
+ }
+ const formatMonth=new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:'UTC'})
+ return Array.from(months,([month,rows])=>{
+   const name=formatMonth.format(new Date(month+'-01T00:00:00Z'))
+   const title=name[0].toLocaleUpperCase('ru-RU')+name.slice(1)+' '+month.slice(0,4)
+   return '<div class="history-month"><h2>'+title+'</h2><section class="recent-workouts">'+rows.join('')+'</section></div>'
+ }).join('')||'<p>'+(historyExercise===''?'Здесь появится первая завершённая тренировка.':'Тренировок с этим упражнением пока нет.')+'</p>'
+}
+function historyScreen(){
+ const recordedIds=[...new Set(log.flatMap(performedExercises))].sort((a,b)=>names[a].localeCompare(names[b],'ru-RU'))
+ const options=recordedIds.map(i=>'<option value="'+i+'"'+(historyExercise===String(i)?' selected':'')+'>'+exerciseTitle(i)+'</option>').join('')
+ return '<div class="history-filter"><label for="historyExercise">Упражнение</label><select id="historyExercise">'+
+   '<option value="">Все упражнения</option>'+options+'</select></div><div id="historyEntries">'+historyEntries()+'</div>'
+}
+function currentVisit(){
+ const end=reviewEnd===localMinute(reviewOpenedAt)?reviewOpenedAt:new Date(reviewEnd).getTime()
+ const validEnd=Number.isFinite(end)&&reviewEnd>=localMinute(startedAt)
+ return {date:startedDate,startedAt,kind:currentKind,sets,exercises:[...selectedExercises],deferred:[...deferred],
+   endedAt:validEnd?end:null,duration:validEnd?elapsed(end):'—'}
+}
+function catalogResults(){
+ const query=exerciseKey(searchQuery)
+ const available=names.map((name,i)=>exerciseKey(name).includes(query)?
+   row(exerciseTitle(i),selectedExercises.includes(i)?'В тренировке':'Добавить в тренировку','add'+i,'gym','green'):'').join('')
+ const createLabel=query?'Создать «'+escapeHtml(searchQuery.trim())+'»':'Создать упражнение'
+ return (available||'<p>Упражнения не найдены.</p>')+primary(createLabel,'newExercise')
+}
+function exerciseNameStatus(){
+ const match=matchingExercise(exerciseName)
+ return match<0?'':'<p>Такое упражнение уже есть.</p>'+button('Выбрать упражнение','choose'+match)
+}
+function openExercise(id){
+ index=id
+ step=steps[id]
+ prepareNextSet()
+}
+function draw(p){
+ if(workout.includes(p)&&!access[1]||movie.includes(p)&&!access[0])p=entry()
+ const w=workout.includes(p),m=movie.includes(p)
+ if(w)last=p
+ if(m)film=p
+ screen=p
+ app.style.setProperty('--accent','var(--'+(w?'green':m?'purple':p==='admin'?'orange':'blue')+')')
+ let back={past:'list',repeatExercises:'past',catalog:'list',newExercise:'catalog',reviewEdit:'check',record:recordBack,group:'film',list:'gym',exercise:'list',check:'list',summary:'gym',admin:'home',profile:'home',switch:'home'}[p]
+ if(p==='profile'&&!access.some(Boolean))back=null
+ let title=m?'Киновечер':'MultiBot'
+ let h='<header>'+(back?button(p==='group'?'‹ Мои группы':'‹ Назад',back):'<b>'+title+'</b>')+
+ (p!=='setConflict'&&(w||m)&&access.every(Boolean)?button('Разделы ▾','switch'):'')+button(icon('moon')+'<small>Тема</small>','theme')+(p==='profile'||p==='setConflict'?'':button(icon('user')+'<small>Профиль</small>','profile'))+'</header>'
+ const action=sets?'list':'begin'
+ app.classList.toggle('launcher',p==='home')
+ if(p==='home')h=landing()
+ if(p==='switch')h+='<small>MultiBot · Демо</small><h1>Мои приложения</h1>'+modules()+
+ button('Все приложения','home')+'<h2>Управление</h2>'+row('Администрирование','Доступ к модулям','admin','admin','orange')
+ if(p==='profile')h+='<h1>Профиль</h1><p>Демо-профиль владельца · Настройки видимости</p>'+['Киновечер','Дневник тренировок'].map((n,i)=>row(n,access[i]?'Виден · Скрыть':'Скрыт · Показать','toggle'+i)).join('')+
+   (access.every(Boolean)?'<h2>Сведения на карточках</h2>'+['Киновечер','Дневник тренировок'].map((name,i)=>
+     row(name,showInfo[i]?'Сведения видны · Скрыть':'Сведения скрыты · Показать','info'+i)).join(''):'')+
+   (access.every(Boolean)?row('Изменить порядок','Первым будет '+(reverse?'«Киновечер»':'«Дневник тренировок»'),'reverse'):'')+(access.some(Boolean)?primary('Открыть доступные разделы','entry'):'<p>Все приложения скрыты. Выберите «Показать», чтобы вернуть нужное приложение.</p>')+row('Администрирование','Права пользователей','admin')+row('Оформление','Сменить тему','theme')
+ if(p==='admin')h+='<h1>Доступ к модулям</h1><section><small>Демо-пользователь</small><h2>Мария К.</h2><p>Киновечер · Доступ открыт</p><p>Дневник тренировок · '+(grant?'Доступ открыт':'Нет доступа')+'</p>'+primary(grant?'Отозвать доступ к дневнику':'Открыть доступ к дневнику','grant')+'</section><h2>Что увидит Мария</h2><section>'+(grant?'Выбор между «Киновечером» и «Дневником тренировок»':'Сразу откроются группы «Киновечера»')+'</section><p>Владелец управляет доступом. Личные записи Марии скрыты.</p>'
+ if(p==='film')h+='<h1>Мои группы</h1><section class="hero cinema"><small>4 участника</small><b>Кино по пятницам</b>'+button('Открыть группу →','group')+'</section><h2>Моя коллекция</h2><section>Северный ветерок<small>Драма · 1 ч 48 мин</small></section>'
+ if(p==='group')h+='<h1>Кино по пятницам</h1><section class="hero cinema"><small>Группа · 4 участника</small><b>Вечер короткого метра</b></section><h2>Участники</h2><section>Алексей · владелец<hr>Мария К.<hr>Даниил<hr>Елена</section>'
+ if(p==='gym'){
+   const active=sets!==null
+   h+='<h1>Дневник тренировок</h1>'
+   h+=active?'<section class="hero"><small>Тренировка идёт</small><b>'+currentKind+'</b><p>'+details(sets)+'</p>'+button('Продолжить тренировку','list')+'</section>':primary('Начать тренировку','begin')
+   h+='<section class="recent-workouts" aria-labelledby="recent-title"><h2 id="recent-title">Последние тренировки</h2>'
+   if(log.length){
+     h+=log.slice(0,3).map((visit,i)=>row(visit.date+' · '+visit.kind,[...new Set(visit.sets.map(set=>exerciseTitle(set.i)))].join(' · ')||'Посещение без подходов','record'+i,'chart','green')).join('')
+     h+=button('Вся история'+icon('arrow'),'history','history-link')
+   }else{
+     h+='<p>Здесь появится первая завершённая тренировка.</p>'
+   }
+   h+='</section>'
+ }
+ if(p==='list')h+=activeList()
+ if(p==='past'){
+   h+='<h1>Из прошлых тренировок</h1>'+log.map((visit,i)=>visit.sets.length?
+     row(visit.date+' · '+visit.kind,performedExercises(visit).map(exerciseTitle).join(' · '),'source'+i,'chart','green'):'').join('')
+ }
+ if(p==='repeatExercises'){
+   const visit=log[sourceVisit]
+   h+='<h1>Выберите упражнения</h1><p>'+visit.date+' · '+visit.kind+'</p><section>'+
+     performedExercises(visit).map(id=>'<label class="repeat-option"><input type="checkbox" name="repeat" value="'+id+'" checked>'+exerciseTitle(id)+'</label>').join('')+
+     '</section>'+primary('Добавить в тренировку','copyExercises')
+ }
+ if(p==='catalog'){
+   h+='<h1>Добавить упражнение</h1><div class="exercise-field"><label for="exerciseSearch">Поиск по названию</label>'+
+     '<input type="search" id="exerciseSearch" value="'+escapeHtml(searchQuery)+'"></div><div id="catalogResults">'+catalogResults()+'</div>'
+ }
+ if(p==='newExercise'){
+   h+='<h1>Новое упражнение</h1><section class="exercise-field"><label for="exerciseName">Название</label>'+
+     '<input id="exerciseName" value="'+escapeHtml(exerciseName)+'"><small>Тип нагрузки · Вес и повторения</small>'+
+     '<div id="exerciseNameStatus" aria-live="polite">'+exerciseNameStatus()+'</div></section>'+
+     '<div class="form-actions"><button class="primary" data-act="createExercise"'+
+     (!exerciseName.trim()||matchingExercise(exerciseName)>=0?' disabled':'')+'>Создать упражнение</button>'+button('Отмена','catalog')+'</div>'
+ }
+ if(p==='setConflict')h+=setConflictScreen()
+ if(p==='reviewEdit'){
+   h+='<h1>'+exerciseTitle(index)+'</h1>'+setEditor('Правка подхода № '+(sets.filter(set=>set.i===index).indexOf(sets[edit])+1))+
+     '<div class="form-actions">'+setSaveControls()+button('Отмена','check')+'</div>'+discardSetDialog()
+ }
+ if(p==='exercise'){
+ h+=exerciseScreen()
+ h+='<div class="form-actions exercise-actions">'+setSaveControls()+button('К списку упражнений','list')+button(deferred.has(index)?'Вернуть в работу':'Отложить упражнение','defer')+'</div>'
+ if(edit>=0)h+=button('Удалить подход','deleteSet','delete-action')
+ h+=sets.some(set=>set.i===index)?'<small class="delete-hint">Чтобы убрать упражнение, сначала удалите его подходы.</small>':button('Убрать упражнение','deleteExercise','delete-action')
+ h+=discardSetDialog()
+ }
+ if(p==='check')h+='<h1>Проверка тренировки</h1>'+workoutSummary(currentVisit(),p)+
+   (!sets.length?'<p>Занятие без подходов можно сохранить как посещение.</p>':'')+
+   '<div class="form-actions">'+primary(sets.length?'Сохранить тренировку':'Сохранить как посещение','finish')+button('Вернуться к упражнениям','list')+
+    (!sets.length?button('Удалить тренировку','deleteWorkout','delete-action'):'')+'</div>'
+ if(['summary','history','record'].includes(p)){
+   h+='<h1>'+({history:'История',summary:'Тренировка завершена',record:'Тренировка'})[p]+'</h1>'
+   if(p==='history')h+=historyScreen()
+   else h+=workoutSummary(log[p==='record'?selectedRecord:0],p)
+   h+='<div class="form-actions">'+primary('На главную дневника','gym')+(p==='summary'?button('Открыть запись','record0'):p==='record'&&recordBack==='history'?button('К истории','history'):'')+'</div>'
+ }
+ if(['gym','history','list'].includes(p))h+='<nav>'+[['home','Главная','gym'],['plus',p==='list'?'Упражнение':sets?'Продолжить':'Старт',p==='list'?'catalog':action],['chart','Прогресс','history']].map(([k,t,a])=>button(icon(k)+t,a,k==='plus'?'go':p===a?'active':'')).join('')+'</nav>'
+ app.innerHTML=h+'<footer><small>Интерактивный макет · Вымышленные данные<br>Перезагрузка сбрасывает изменения</small></footer>'
+}
+function updateReviewEnd(value){
+ reviewEnd=value
+ const visit=currentVisit()
+ document.getElementById('reviewDuration').textContent=visit.duration
+ document.getElementById('reviewError').textContent=visit.endedAt===null?'Укажите окончание, начиная со времени старта '+localMinute(startedAt).slice(11)+'.':''
+}
+app.oninput=e=>{
+ const {id,value}=e.target
+ if(id==='exerciseSearch'){
+   searchQuery=value
+   document.getElementById('catalogResults').innerHTML=catalogResults()
+ }
+ if(id==='exerciseName'){
+   exerciseName=value
+   document.getElementById('exerciseNameStatus').innerHTML=exerciseNameStatus()
+   app.querySelector('[data-act="createExercise"]').disabled=!value.trim()||matchingExercise(value)>=0
+ }
+ if(id==='reviewEnd')updateReviewEnd(value)
+}
+app.onchange=e=>{
+ if(e.target.id==='historyExercise'){
+   historyExercise=e.target.value
+   document.getElementById('historyEntries').innerHTML=historyEntries()
+ }
+ if(e.target.name==='repeat')app.querySelector('[data-act="copyExercises"]').disabled=!app.querySelector('input[name="repeat"]:checked')
+}
+let swipeStart=null
+app.addEventListener('touchstart',event=>{
+ swipeStart=null
+ if(screen!=='exercise'||event.touches.length!==1||!event.target.closest('.exercise-heading,.set-comparison')||
+    event.target.closest('button,input,summary'))return
+ const touch=event.touches[0]
+ swipeStart={x:touch.clientX,y:touch.clientY}
+},{passive:true})
+app.addEventListener('touchend',event=>{
+ if(!swipeStart)return
+ const touch=event.changedTouches[0]
+ const dx=touch.clientX-swipeStart.x,dy=touch.clientY-swipeStart.y
+ swipeStart=null
+ if(screen==='exercise'&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){
+   app.querySelector('[data-act="'+(dx<0?'nextExercise':'previousExercise')+'"]')?.click()
+ }
+},{passive:true})
+app.addEventListener('touchcancel',()=>{swipeStart=null})
+app.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ if(!b.isConnected||b.disabled)return
+ const a=b.dataset.act
+ if(screen==='exercise'||screen==='reviewEdit'){
+   if(a==='keepSetInput'||a==='discardSetInput'){
+     document.getElementById('discardSetDialog').close()
+     if(a==='discardSetInput')performAction(leaveSetAction)
+     return
+   }
+   const leavesInput=pages.includes(a)||/^(edit[0-9]+|defer|previousExercise|nextExercise)$/.test(a)
+   if(leavesInput&&(setNumber('kg')!==initialKg||setNumber('reps')!==initialReps)){
+     leaveSetAction=a
+     document.getElementById('discardSetDialog').showModal()
+     return
+   }
+ }
+ performAction(a)
+}
+function performAction(a){
+ let p=screen
+ if(a==='theme'){document.body.classList.toggle('dark');return}
+ if((p==='exercise'||p==='reviewEdit')&&/^(save|step|kg|reps)/.test(a)){
+   kg=setNumber('kg');reps=setNumber('reps')
+   if(a==='save'&&!(kg>0&&Number.isFinite(kg)&&Number.isInteger(reps)&&reps>0))return alert('Введите положительный вес и целое число повторений')
+ }
+ if(pages.includes(a))p=a
+ if(a==='catalog'&&screen!=='newExercise')searchQuery=''
+ if(a==='newExercise')exerciseName=searchQuery.trim()
+ if(a==='check'&&screen==='list'){
+   reviewOpenedAt=Date.now();reviewEnd=localMinute(reviewOpenedAt);reviewScroll=0
+ }
+ if(/^reviewSet[0-9]+$/.test(a)){
+   const reviewSet=Number(a.slice(9))
+   reviewScroll=window.scrollY
+   openExercise(sets[reviewSet].i)
+   editSet(reviewSet);p='reviewEdit'
+ }
+ if(/^source\d+$/.test(a)){sourceVisit=Number(a.slice(6));p='repeatExercises'}
+ if(a==='copyExercises'){
+   const checked=Array.from(app.querySelectorAll('input[name="repeat"]:checked'),input=>Number(input.value))
+   if(!checked.length)return
+   selectedExercises=[...new Set([...selectedExercises,...checked])];p='list'
+ }
+ if(a==='info0'||a==='info1'){const i=Number(a.slice(-1));showInfo[i]=!showInfo[i]}
+ if(a==='reverse'){reverse=!reverse;p='home'}
+ if(a==='entry'||(p==='home'&&!access.every(Boolean)))p=entry()
+ if(a.startsWith('toggle')){let i=+a.slice(-1);access[i]=!access[i]}
+ if(a==='grant'&&(!grant||confirm('Отозвать доступ Марии к дневнику?')))grant=!grant
+ if(a==='begin'){
+   if(sets===null)startFreeWorkout()
+   p='list'
+ }
+ if(/^record\d+$/.test(a)){
+   selectedRecord=Number(a.slice(6));recordBack=screen;p='record'
+   if(screen==='history')historyScroll=window.scrollY
+ }
+ if(/^add\d+$/.test(a)){const i=Number(a.slice(3));if(!selectedExercises.includes(i))selectedExercises.push(i);p='list'}
+ if(a==='createExercise'||/^choose[0-9]+$/.test(a)){
+   const title=document.getElementById('exerciseName').value.trim()
+   let id=matchingExercise(title)
+   if(a==='createExercise'){
+     if(!title||id>=0)return
+     id=names.push(title)-1
+     steps.push(2.5)
+   }
+   if(id<0)return
+   if(!selectedExercises.includes(id))selectedExercises.push(id)
+   openExercise(id);p='exercise'
+ }
+ if(a==='defer'){if(deferred.has(index))deferred.delete(index);else deferred.add(index);p='list'}
+ if(a==='previousExercise'||a==='nextExercise'){
+   const next=selectedExercises[selectedExercises.indexOf(index)+(a==='nextExercise'?1:-1)]
+   if(next===undefined)return
+   index=next;step=steps[index];prepareNextSet();window.scrollTo(0,0)
+ }
+ if(a==='deleteSet'&&screen==='exercise'&&edit>=0&&confirm('Удалить выбранный подход?')){
+   sets.splice(edit,1);prepareNextSet()
+ }
+ if(a==='deleteExercise'&&screen==='exercise'&&!sets.some(set=>set.i===index)&&confirm('Убрать упражнение из тренировки?')){
+   selectedExercises=selectedExercises.filter(id=>id!==index);deferred.delete(index);p='list'
+ }
+ if(a==='deleteWorkout'&&(screen==='list'||screen==='check')&&sets.length===0&&confirm('Удалить тренировку без сохранения в историю?')){
+   sets=null;p='gym'
+ }
+ if(a.startsWith('pick')){openExercise(+a.slice(4));p='exercise'}
+ if(/^edit[0-9]+$/.test(a))editSet(Number(a.slice(4)))
+ if(a.startsWith('step'))step=steps[index]=+a.slice(4)
+ if(a.startsWith('kg'))kg=Math.max(0.01,+(kg+(a==='kg+'?step:-step)).toFixed(2))
+ if(a.startsWith('reps'))reps=Math.max(1,reps+(a==='reps+'?1:-1))
+ if(a==='reviewSetInput')p=conflictEditor
+ if(a==='acceptSetVersion'){
+   if(conflictEditor==='reviewEdit')p='check'
+   else{prepareNextSet();p='exercise'}
+ }
+ if(a==='save'){
+   if(failNextSave){
+     failNextSave=false
+     saveFailed=true
+     document.getElementById('setSaveError').hidden=false
+     document.getElementById('setSave').textContent='Повторить'
+     return
+   }
+   if(conflictNextEdit&&edit>=0){
+     conflictNextEdit=false
+     conflictEditor=screen
+     const updated={...sets[edit],reps:sets[edit].reps+2}
+     sets[edit]=updated
+     initialKg=updated.kg
+     initialReps=updated.reps
+     p='setConflict'
+   }else{
+     saveFailed=false
+     sets[edit<0?sets.length:edit]={i:index,kg,reps}
+     if(screen==='reviewEdit')p='check'
+     else{deferred.delete(index);prepareNextSet()}
+   }
+ }
+ if(a==='finish'){
+   reviewEnd=document.getElementById('reviewEnd').value
+   const visit=currentVisit()
+   if(visit.endedAt===null){updateReviewEnd(reviewEnd);return}
+   log.unshift(visit);sets=null;p='summary'
+ }
+ const previous=screen
+ if(screen==='list'&&p!==screen)listScroll=window.scrollY
+ draw(p)
+ if(previous!==p){
+   if((previous==='reviewEdit'||previous==='setConflict')&&p==='check'){
+     app.querySelector('[data-act="reviewSet'+edit+'"]')?.focus({preventScroll:true})
+     window.scrollTo(0,reviewScroll)
+   }else if(previous==='record'&&p==='history')window.scrollTo(0,historyScroll)
+   else if(previous==='history'&&p==='record'&&historyExercise!==''){
+     const target=document.getElementById('recordExercise'+historyExercise)
+     target.focus({preventScroll:true})
+     target.scrollIntoView({block:'start'})
+   }else window.scrollTo(0,p==='list'?listScroll:0)
+   if(p==='setConflict')app.querySelector('#conflictTitle')?.focus({preventScroll:true})
+ }
+}
+function startFreeWorkout(){
+ currentKind=freeWorkout
+ startedAt=Date.now()
+ startedDate=new Date(startedAt).toLocaleDateString('ru-RU')
+ sets=[]
+ selectedExercises=[]
+ deferred.clear()
+ listScroll=0
+}
+if(failNextSave||conflictNextEdit){
+ startFreeWorkout()
+ selectedExercises.push(0)
+ if(conflictNextEdit)sets.push({i:0,kg:60,reps:10})
+ openExercise(0)
+ if(conflictNextEdit){editSet(0);kg=65}
+ draw('exercise')
+}else if(['#active-workout','#exercise','#workout-review'].includes(location.hash)){
+ currentKind=workoutKinds[1];selectedExercises=[...program];deferred.add(1)
+ sets=[4,4,4,2,2].map(i=>({i,kg:i===4?60:25,reps:10}))
+ startedAt=Date.now()-1935000;startedDate=new Date(startedAt).toLocaleDateString('ru-RU');index=2;reviewOpenedAt=Date.now();reviewEnd=localMinute(reviewOpenedAt);prepareNextSet();draw(location.hash==='#exercise'?'exercise':location.hash==='#workout-review'?'check':'list')
+}else draw(location.hash==='#workout'?'gym':'home')
+setInterval(()=>{
+ const clock=document.getElementById('elapsed')
+ if(clock)clock.textContent=elapsed()
+},1000)
+</script>
+</html>

@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Bot.Platform\Bot.Platform.csproj" />
     <ProjectReference Include="..\Modules\MovieNight\Modules.MovieNight.csproj" />
+    <ProjectReference Include="..\Modules\Workout\Modules.Workout.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">

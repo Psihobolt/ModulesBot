@@ -66,3 +66,90 @@ body {
   text-align: left;
   cursor: pointer;
 }
+
+.launcher {
+  max-width: 470px;
+  margin-inline: auto;
+}
+
+.launcher__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.launcher__header button {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  color: var(--tg-theme-text-color);
+  background: var(--tg-theme-secondary-bg-color);
+}
+
+.launcher__card {
+  --launcher-accent: var(--tg-theme-link-color);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 7px;
+  padding: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--launcher-accent) 24%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--launcher-accent) 11%, var(--tg-theme-bg-color));
+  color: var(--tg-theme-text-color);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.launcher__card--cinema { --launcher-accent: var(--launcher-cinema); }
+.launcher__card--workout { --launcher-accent: var(--launcher-workout); }
+
+.launcher__card-title {
+  font-size: 19px;
+  font-weight: 720;
+}
+
+.launcher__description,
+.launcher__status {
+  max-width: 65%;
+  font-size: 14px;
+}
+
+.launcher__status {
+  color: var(--tg-theme-hint-color);
+}
+
+.launcher__link {
+  margin-top: 6px;
+  width: fit-content;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--tg-theme-bg-color);
+}
+
+.launcher__art {
+  position: absolute;
+  z-index: -1;
+  right: 3px;
+  bottom: -3px;
+  width: min(36%, 152px);
+  color: var(--launcher-accent);
+}
+
+.launcher__settings {
+  margin: 0;
+  border: 1px solid var(--tg-theme-hint-color);
+  border-radius: 12px;
+}
+
+.launcher__settings label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+}

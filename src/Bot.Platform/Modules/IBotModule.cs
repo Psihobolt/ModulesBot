@@ -9,6 +9,9 @@ public interface IBotModule
 
     void AddServices(IServiceCollection services, IConfiguration config);
 
+    /// <summary>Проверяет доступ уже авторизованного пользователя к модулю.</summary>
+    bool IsAvailable(long telegramUserId, IServiceProvider services) => true;
+
     /// <summary>Группа уже /api/{Name} и уже RequireAuthorization().</summary>
     void MapApi(IEndpointRouteBuilder api);
 

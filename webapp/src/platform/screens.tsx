@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router';
+import { Launcher } from './Launcher';
 import { useMainButton } from './buttons';
 import type { WebModule } from './router';
 
@@ -40,6 +41,9 @@ export function LoadErrorScreen(props: { onRetry: () => void }): ReactElement {
 
 export function HomeScreen(props: { firstName: string; modules: WebModule[] }): ReactElement {
   const navigate = useNavigate();
+  if (props.modules.some((module) => module.card)) {
+    return <Launcher firstName={props.firstName} modules={props.modules} />;
+  }
   return (
     <main className="screen">
       <h1 className="screen__title">Привет, {props.firstName}!</h1>
