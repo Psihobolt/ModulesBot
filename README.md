@@ -79,7 +79,6 @@ docs/tasks/_TEMPLATE.md                — шаблон спецификации
 | `Bot:ReplyTimeout` | нет | user-secrets / переменная `Bot__ReplyTimeout` | нет |
 | `MovieNight:InviteLifetime` | нет | user-secrets / переменная `MovieNight__InviteLifetime` | нет |
 | `MovieNight:Tmdb:AccessToken` | да | user-secrets / переменная `MovieNight__Tmdb__AccessToken` | да (`MovieNight__Tmdb__AccessToken`) |
-| `Workout:OwnerTelegramId` | нет | user-secrets / переменная `Workout__OwnerTelegramId`, опционально | опционально (`Workout__OwnerTelegramId`) |
 | `WebApp:DistPath` | нет | переменная `WebApp__DistPath` (по умолчанию `webapp/dist`) | да (`WebApp__DistPath`) |
 | `ConnectionStrings:Default` | нет | переменная `ConnectionStrings__Default` (по умолчанию `data/bot.db`) | да (`ConnectionStrings__Default`) |
 | `CONTEXT7_API_KEY` | да | переменная окружения или `.claude/settings.local.json` (`env.CONTEXT7_API_KEY`); только для разработки агентами | нет |
