@@ -137,15 +137,20 @@ public static partial class PlatformHostExtensions
 
         var api = app.MapGroup("/api").RequireAuthorization();
 
+        var modules = app.Services.GetRequiredService<ModuleRegistry>().Modules;
         var platform = api.MapGroup("/platform");
         platform.MapGet("/me", async (HttpContext context, IUserRegistry registry, CancellationToken cancellationToken) =>
         {
             var user = context.GetInitData().User;
             await registry.UpsertAsync(user, user.AllowsWriteToPm == true ? true : null, cancellationToken);
-            return new MeDto(user.Id, user.FirstName, user.LastName, user.Username, user.LanguageCode);
+            var availableModules = modules
+                .Where(module => module.IsAvailable(user.Id, context.RequestServices))
+                .Select(module => module.Name)
+                .ToArray();
+            return new MeDto(user.Id, user.FirstName, user.LastName, user.Username, user.LanguageCode, availableModules);
         });
 
-        foreach (var module in app.Services.GetRequiredService<ModuleRegistry>().Modules)
+        foreach (var module in modules)
         {
             module.MapApi(api.MapGroup($"/{module.Name}"));
         }

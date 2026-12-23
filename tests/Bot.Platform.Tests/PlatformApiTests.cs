@@ -29,6 +29,21 @@ public class PlatformApiTests
     }
 
     [Fact]
+    public async Task WorkoutNotConfigured_MeKeepsMovieNightAvailable()
+    {
+        await using var factory = new PlatformFactory();
+        factory.Settings["Workout:OwnerTelegramId"] = "0";
+        var client = factory.CreateClient();
+
+        using var response = await ApiCall.GetAsUserAsync(client, "/api/platform/me", 42, factory.Clock.UtcNow);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ApiCall.JsonAsync(response);
+        Assert.Equal(42, body.GetProperty("id").GetInt64());
+        Assert.Equal("movienight", Assert.Single(body.GetProperty("availableModules").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task AC9_OptionalUserFieldsAbsent_MeReturnsNulls()
     {
         await using var factory = new PlatformFactory();

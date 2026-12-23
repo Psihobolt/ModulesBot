@@ -19,8 +19,8 @@ afterEach(() => {
 });
 
 describe('module registration', () => {
-  it('AC23: modules/index.ts is exactly [movieNightModule] with basePath /movienight', () => {
-    expect(modules).toEqual([movieNightModule]);
+  it('AC23: registration preserves the MovieNight entry and its basePath /movienight', () => {
+    expect(modules).toContain(movieNightModule);
     expect(movieNightModule.name).toBe('movienight');
     expect(movieNightModule.basePath).toBe('/movienight');
   });

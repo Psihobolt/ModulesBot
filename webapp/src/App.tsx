@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { RouterProvider } from 'react-router/dom';
 import { api, ApiError, type MeDto } from './platform/api';
+import { ModuleAccessContext } from './platform/moduleAccess';
 import { createAppRouter, type WebModule } from './platform/router';
 import {
   LoadErrorScreen,
@@ -25,7 +26,10 @@ function Ready({ me, modules }: { me: MeDto; modules: WebModule[] }): ReactEleme
   const [router, setRouter] = useState<AppRouter['router'] | null>(null);
   // Роутер создаётся в эффекте и освобождается в cleanup: двойной mount StrictMode даёт новый роутер.
   useEffect(() => {
-    const app = createAppRouter({ modules, me, startParam: telegram.startParam() });
+    const availableModules = modules.filter((module) =>
+      me.availableModules?.includes(module.name) ?? !module.requiresAvailability,
+    );
+    const app = createAppRouter({ modules: availableModules, me, startParam: telegram.startParam() });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- роутер: внешний ресурс с dispose, создаётся только в эффекте
     setRouter(app.router);
     return () => {
@@ -75,6 +79,8 @@ function TelegramApp({ modules }: { modules: WebModule[] }): ReactElement {
     setReloadKey((k) => k + 1);
   }, []);
 
+  const expire = useCallback(() => setState({ status: 'session-expired' }), []);
+
   switch (state.status) {
     case 'loading':
       return <LoadingScreen />;
@@ -83,7 +89,11 @@ function TelegramApp({ modules }: { modules: WebModule[] }): ReactElement {
     case 'error':
       return <LoadErrorScreen onRetry={retry} />;
     case 'ready':
-      return <Ready me={state.me} modules={modules} />;
+      return (
+        <ModuleAccessContext.Provider value={{ onForbidden: retry, onExpired: expire }}>
+          <Ready me={state.me} modules={modules} />
+        </ModuleAccessContext.Provider>
+      );
   }
 }
 

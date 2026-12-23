@@ -7,6 +7,7 @@ export type MeDto = {
   lastName: string | null;
   username: string | null;
   languageCode: string | null;
+  availableModules?: string[];
 };
 export type ProblemDetails = {
   type?: string;

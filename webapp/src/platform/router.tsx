@@ -17,6 +17,12 @@ export type WebModule = {
   title: string;
   basePath: string;
   routes: RouteObject[];
+  requiresAvailability?: boolean;
+  card?: {
+    artwork: 'cinema' | 'workout';
+    description: string;
+    loadStatus?: () => Promise<string>;
+  };
   resolveStartParam?: (payload: string) => string | null;
 };
 
