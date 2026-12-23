@@ -21,7 +21,7 @@ public class BotCommandsTests
     // ---------------- AC-1 ----------------
 
     [Fact]
-    public async Task AC1_StartWithPublicUrl_SetMyCommandsHasFourCommandsInOrder()
+    public async Task AC1_StartWithPublicUrl_SetMyCommandsHasSixCommandsInOrder()
     {
         await using var f = await NewAsync();
         f.CreateClient();
@@ -29,9 +29,11 @@ public class BotCommandsTests
         var call = Assert.Single(f.BotApi.Of("setMyCommands"));
         var commands = call.Body.GetProperty("commands").EnumerateArray()
             .Select(c => (c.GetProperty("command").GetString(), c.GetProperty("description").GetString())).ToArray();
-        Assert.Equal(["start", "help", "groups", "newgroup"], commands.Select(c => c.Item1));
+        Assert.Equal(["start", "help", "groups", "newgroup", "collection", "find"], commands.Select(c => c.Item1));
         Assert.Equal("мои группы", commands[2].Item2);
         Assert.Equal("создать группу", commands[3].Item2);
+        Assert.Equal("моя коллекция", commands[4].Item2);
+        Assert.Equal("найти фильм или сериал", commands[5].Item2);
     }
 
     [Fact]
@@ -44,14 +46,14 @@ public class BotCommandsTests
     }
 
     [Fact]
-    public async Task AC1_Help_RepliesWithFourCommands()
+    public async Task AC1_Help_RepliesWithSixCommands()
     {
         await using var f = await NewAsync();
 
         var r = await f.Cmd(1, "help");
 
         Assert.Equal(
-            "Команды:\n/start — открыть приложение\n/help — список команд\n/groups — мои группы\n/newgroup — создать группу",
+            "Команды:\n/start — открыть приложение\n/help — список команд\n/groups — мои группы\n/newgroup — создать группу\n/collection — моя коллекция\n/find — найти фильм или сериал",
             r.SendTo(1).Message.Text);
     }
 

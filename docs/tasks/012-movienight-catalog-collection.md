@@ -538,7 +538,11 @@ internal sealed class TmdbMetadataProvider(IHttpClientFactory http, IOptions<Tmd
   `URL.createObjectURL`/`revokeObjectURL` в jsdom (заглушки через `vi.stubGlobal`/`vi.spyOn`).
 
 ## Реестр принятых отклонений
-Пока нет.
+1. (Закрывает MINOR №3 `[architect]`, решение при написании 013.) `regex`-ограничения маршрутов ASP.NET Core
+   регистронезависимы: `/posters/W154/…`, `….JPG`, `/catalog/tmdb/MOVIE/603` проходят маршрут и получают ответ сервиса
+   (`movienight_poster_not_found` / обычная обработка `kind` через `TitleKindNames.TryParse` → `not_found`), а не
+   `not_found` маршрутизации. Принято: код ответа тот же (404), данные не раскрываются, клиент такие пути не строит.
+   Точная проверка регистра не требуется.
 
 ## Остаточные замечания прошлых спек
 - MINOR 011 №1–3 не относятся к 012 и остаются в реестре 011 (помеченных `[architect]` нет).
